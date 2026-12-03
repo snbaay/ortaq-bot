@@ -46,6 +46,8 @@ V2-05-03: Store calls use the existing to-buy list. Focused tests passed for pro
 
 V2-05-04: Focused tests passed for preset and custom activities, bound validation prompts, guest arrival, acknowledgment and ordinary group discussion. Manual: **pending**.
 
+V2-06-01: Focused tests passed for default settings of existing households, manager election and transfer, nonmanager denial and versioned edits. Election requires a strict majority of current registered members. Manual: **pending**.
+
 ## Blockers
 
 | Task | Evidence | Owner / next action |
@@ -106,7 +108,7 @@ Each task line specifies **scope/files**, **DB**, **test first**, **acceptance**
 
 ### V2-06 — Household usability and settings
 
-- [ ] **V2-06-01** Manager and settings model. Scope: settings entity/service/menus/tests. DB: `household_settings` manager, switches, quiet window, version. Test first: old household defaults, manager election/transfer, nonmanager denial, concurrent edit. Acceptance: one manager per household, default quiet 22:00–08:00 and night off, existing members unaffected. Manual: set/transfer manager with two users. Commit: `feat: add household notification settings`. Depends: V2-00-02, V2-02-03.
+- [x] **V2-06-01** Manager and settings model. Scope: settings entity/service/menus/tests. DB: `household_settings` manager, switches, quiet window, version. Test first: old household defaults, manager election/transfer, nonmanager denial, concurrent edit. Acceptance: one manager per household, default quiet 22:00–08:00 and night off, existing members unaffected. Manual: set/transfer manager with two users. Commit: `feat: add household notification settings`. Depends: V2-00-02, V2-02-03.
 - [ ] **V2-06-02** Improve to-buy, notes and chores menus. Scope: area handlers/services, tests. DB: none unless authorization requires nullable author audit field. Test first: empty states, pagination, cross-household ID, author deletion, last-completed lookup. Acceptance: button flows mirror audited commands and do not create purchases accidentally. Manual: add/list/delete/mark through menus. Commit: `feat: make household lists easy to use`. Depends: V2-01-04, V2-02-03.
 - [ ] **V2-06-03** Deadlines, random tools and monthly report menus. Scope: handlers/services/tests. DB: none. Test first: date limits, month totals including one shared purchase, zero settlement/personal effect, random empty state. Acceptance: menu results equal command results. Manual: run report/deadline/random flows via buttons. Commit: `feat: expose existing helpers in menus`. Depends: V2-01-05, V2-03-04, V2-02-03.
 - [ ] **V2-06-04** Voluntary presence. Scope: presence entity/repo/service/menu/tests. DB: `presence_status` current row with expiry, no GPS/history. Test first: change, clear, 12h expiry, outsider denial. Acceptance: only active status visible to household; expires automatically. Manual: set/clear two statuses. Commit: `feat: add expiring voluntary presence`. Depends: V2-02-03.

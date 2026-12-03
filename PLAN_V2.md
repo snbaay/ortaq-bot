@@ -32,6 +32,8 @@ V2-04-01: The empty-state regression failed before the fix. The cooking menu and
 
 V2-04-02: The additive cooking-event migration passed on clean and populated H2 fixtures. Focused tests passed for the effective schedule snapshot, separate confirmer, parallel confirmation, household isolation and correction audit. Manual: **pending**.
 
+V2-04-03: The ready button and `/dayyn` share a cook-selection draft. Focused tests passed for empty selection, a separate confirmer, multiple actual cooks, and repeated confirmation. Ready announcements use bounded delivery retries. Manual: **pending**.
+
 ## Blockers
 
 | Task | Evidence | Owner / next action |
@@ -78,7 +80,7 @@ Each task line specifies **scope/files**, **DB**, **test first**, **acceptance**
 
 - [x] **V2-04-01** Week and day UI. Scope: cooking menu, `CookingScheduleService`, localization, tests. DB: none. Test first: effective swapped cook, day off, empty schedule. Acceptance: today and seven days match commands. Manual: set schedule and inspect menu. Commit: `feat: show cooking schedule in menu`. Depends: V2-02-03, V2-01-03.
 - [x] **V2-04-02** Cooking event model. Scope: event/cook/correction entities, repos, service, tests. DB: `cooking_event`, `cooking_event_cook`, `cooking_correction`, unique household/date/occasion. Test first: snapshot scheduled after swap, multiple actual cooks, duplicate date, correction audit. Acceptance: confirmer is separate from cook list; no automatic credit. Manual: inspect dev DB rows after test flow. Commit: `feat: record actual cooking events`. Depends: V2-04-01, V2-00-02.
-- [ ] **V2-04-03** Ready flow and legacy `/dayyn`. Scope: `CookingHandler`, callbacks, tests. DB: event tables. Test first: clicker not selected, helper selected, empty selection, duplicate click, no schedule, command path. Acceptance: ready event once, group message lists actual cooks and offers `Асқа кел!`. Manual: ready by noncook, choose two cooks, repeat tap. Commit: `feat: confirm who cooked food`. Depends: V2-04-02.
+- [x] **V2-04-03** Ready flow and legacy `/dayyn`. Scope: `CookingHandler`, callbacks, tests. DB: event tables. Test first: clicker not selected, helper selected, empty selection, duplicate click, no schedule, command path. Acceptance: ready event once, group message lists actual cooks and offers `Асқа кел!`. Manual: ready by noncook, choose two cooks, repeat tap. Commit: `feat: confirm who cooked food`. Depends: V2-04-02.
 - [ ] **V2-04-04** Cooking correction and history. Scope: event service/menus/tests. DB: correction audit table. Test first: nonowner denial, manager edit, historical snapshot remains, duplicate correction. Acceptance: authorized explicit correction changes actual list with reason and history shows it. Manual: correct dev event, inspect history. Commit: `feat: correct and browse cooking history`. Depends: V2-04-03.
 - [ ] **V2-04-05** Evening cook reminder. Scope: `NotificationService`, `DigestJob`, settings, tests. DB: `notification_delivery` durable unique key and `household_settings` reminder fields. Test first: 18:30 due, ready suppression, restart, quiet hours, duplicate job. Acceptance: only today's effective cooks notified once; no reminder after ready. Manual: temporarily set dev reminder near current time and observe once. Commit: `feat: remind today's cooks once`. Depends: V2-04-03.
 

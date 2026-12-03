@@ -100,6 +100,15 @@ public class SessionStore {
         return validateButton(call, kind, true, action);
     }
 
+    @Transactional
+    public <T> Optional<T> withHouseholdConfirmation(CallbackRouter.Call call, String kind,
+                                                     BiFunction<InteractionSession, String, T> action) {
+        // Draft opening and finalization lock household before session.
+        jdbc.queryForObject("SELECT id FROM household WHERE id = ? AND telegram_chat_id = ? FOR UPDATE",
+                Long.class, call.member().getHousehold().getId(), call.message().getChatId());
+        return validateButton(call, kind, true, action);
+    }
+
     private <T> Optional<T> validateButton(CallbackRouter.Call call, String kind, boolean allowReplay,
                                            BiFunction<InteractionSession, String, T> action) {
         String[] fields = call.data().split(":", 3);

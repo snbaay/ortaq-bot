@@ -6,6 +6,7 @@ import kz.homebot.bot.interaction.SessionStore;
 import kz.homebot.domain.Member;
 import kz.homebot.service.MessageService;
 import org.springframework.stereotype.Component;
+import org.telegram.telegrambots.meta.api.objects.message.Message;
 import org.telegram.telegrambots.meta.api.objects.replykeyboard.InlineKeyboardMarkup;
 import org.telegram.telegrambots.meta.api.objects.replykeyboard.buttons.InlineKeyboardButton;
 import org.telegram.telegrambots.meta.api.objects.replykeyboard.buttons.InlineKeyboardRow;
@@ -38,7 +39,7 @@ public class MenuViews {
         output.send(chat, text, keyboard(List.of(row(messages.getMessage("menu.help"), "v2:m:help"))));
     }
 
-    public void send(InteractionSession session, String kind, String text, List<Button> buttons, TelegramOutput output) {
+    public Message send(InteractionSession session, String kind, String text, List<Button> buttons, TelegramOutput output) {
         List<InlineKeyboardRow> rows = buttons.stream()
                 .map(button -> row(messages.getMessage(button.label(), button.args()),
                         "v2:" + kind + ":" + session.id() + ":" + Integer.toString(session.version(), 36) + ":" + button.action()))
@@ -47,6 +48,7 @@ public class MenuViews {
         if (sent != null && sent.getMessageId() != null) {
             sessions.bindMenu(session, sent.getMessageId());
         }
+        return sent;
     }
 
     static InlineKeyboardRow row(String caption, String data) {

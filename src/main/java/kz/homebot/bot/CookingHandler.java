@@ -1,5 +1,6 @@
 package kz.homebot.bot;
 
+import kz.homebot.bot.menu.CookingMenu;
 import kz.homebot.domain.Household;
 import kz.homebot.domain.Member;
 import kz.homebot.repository.HouseholdRepository;
@@ -21,10 +22,12 @@ public class CookingHandler implements CommandHandler {
     private final MemberRepository members;
     private final CookingScheduleService schedules;
     private final MessageService messages;
+    private final CookingMenu menu;
 
     public CookingHandler(HouseholdRepository households, MemberRepository members,
-                          CookingScheduleService schedules, MessageService messages) {
+                          CookingScheduleService schedules, MessageService messages, CookingMenu menu) {
         this.households = households; this.members = members; this.schedules = schedules; this.messages = messages;
+        this.menu = menu;
     }
 
     @Override public List<String> commands() {
@@ -53,7 +56,13 @@ public class CookingHandler implements CommandHandler {
                     Member target = schedules.handOver(household, today, sender, ctx.args());
                     ctx.reply(messages.getMessage("cooking.swapped", target.getDisplayName()));
                 }
-                case "dayyn" -> ctx.reply(messages.getMessage("cooking.ready", ctx.sender().displayName()));
+                case "dayyn" -> {
+                    if (ctx.source() == null) {
+                        ctx.reply(messages.getMessage("menu.ready"));
+                    } else {
+                        menu.openReady(ctx.source().member(), ctx.chatId(), ctx.source().output());
+                    }
+                }
                 default -> { }
             }
         } catch (CookingScheduleService.ScheduleException e) {

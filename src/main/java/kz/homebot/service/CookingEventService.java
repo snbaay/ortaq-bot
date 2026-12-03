@@ -13,6 +13,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
@@ -47,10 +48,15 @@ public class CookingEventService {
 
     @Transactional
     public Event confirm(Member confirmer, LocalDate date, Collection<Long> actualIds, String note) {
+        return confirmOnce(confirmer, date, actualIds, note).event();
+    }
+
+    @Transactional
+    public Confirmation confirmOnce(Member confirmer, LocalDate date, Collection<Long> actualIds, String note) {
         long household = lockHousehold(confirmer);
         var existing = headerForDay(household, date, 1);
         if (existing.isPresent()) {
-            return event(existing.get());
+            return new Confirmation(event(existing.get()), false);
         }
         List<Cook> actual = validCooks(confirmer, actualIds);
         String cleanNote = shortText(note, false);
@@ -59,20 +65,23 @@ public class CookingEventService {
         var key = new GeneratedKeyHolder();
         jdbc.update(connection -> {
             var statement = connection.prepareStatement("""
-                    INSERT INTO cooking_event(household_id, cook_date, confirmed_by_member_id, confirmed_at, note)
-                    VALUES (?, ?, ?, ?, ?)
+                    INSERT INTO cooking_event(household_id, cook_date, confirmed_by_member_id, confirmed_at, note,
+                        next_announcement_at)
+                    VALUES (?, ?, ?, ?, ?, ?)
                     """, new String[]{"id"});
             statement.setLong(1, household);
             statement.setObject(2, date);
             statement.setLong(3, confirmer.getId());
-            statement.setObject(4, UtcTimestamp.from(Instant.now()));
+            var now = UtcTimestamp.from(Instant.now());
+            statement.setObject(4, now);
             statement.setString(5, cleanNote);
+            statement.setObject(6, now);
             return statement;
         }, key);
         long id = Objects.requireNonNull(key.getKey()).longValue();
         insertCooks(id, scheduled, "SCHEDULED");
         insertCooks(id, actual, "ACTUAL");
-        return event(header(household, id).orElseThrow());
+        return new Confirmation(event(header(household, id).orElseThrow()), true);
     }
 
     @Transactional(readOnly = true)
@@ -123,6 +132,38 @@ public class CookingEventService {
         requireMember(member);
         return members.findByHousehold(member.getHousehold()).stream().map(CookingEventService::cook)
                 .sorted(Comparator.comparingLong(Cook::id)).toList();
+    }
+
+    public List<Long> suggestions(Member member, LocalDate date) {
+        requireMember(member);
+        return schedules.effectiveCooks(member.getHousehold(), date).stream().map(Member::getId).toList();
+    }
+
+    public List<Announcement> dueAnnouncements() {
+        Instant now = Instant.now();
+        return jdbc.query("""
+                SELECT id, confirmed_by_member_id FROM cooking_event WHERE announcement_message_id IS NULL
+                AND announcement_attempts < 3 AND next_announcement_at <= ? AND confirmed_at > ?
+                ORDER BY next_announcement_at LIMIT 20
+                """, (rs, row) -> new Announcement(rs.getLong("id"), rs.getLong("confirmed_by_member_id")),
+                UtcTimestamp.from(now), UtcTimestamp.from(now.minus(Duration.ofMinutes(30))));
+    }
+
+    public boolean claimAnnouncement(long id) {
+        Instant now = Instant.now();
+        return jdbc.update("""
+                UPDATE cooking_event SET announcement_attempts = announcement_attempts + 1, next_announcement_at = ?
+                WHERE id = ? AND announcement_message_id IS NULL AND announcement_attempts < 3
+                AND next_announcement_at <= ? AND confirmed_at > ?
+                """, UtcTimestamp.from(now.plusSeconds(60)), id, UtcTimestamp.from(now),
+                UtcTimestamp.from(now.minus(Duration.ofMinutes(30)))) == 1;
+    }
+
+    public void announced(long id, int messageId) {
+        jdbc.update("""
+                UPDATE cooking_event SET announcement_message_id = ?
+                WHERE id = ? AND announcement_message_id IS NULL
+                """, messageId, id);
     }
 
     public static String shortText(String input, boolean required) {
@@ -218,4 +259,8 @@ public class CookingEventService {
 
     public record Event(long id, LocalDate date, int occasion, long confirmerId, Instant confirmedAt, String note,
                         int version, List<Cook> scheduled, List<Cook> actual, List<Correction> corrections) {}
+
+    public record Confirmation(Event event, boolean created) {}
+
+    public record Announcement(long id, long confirmerId) {}
 }

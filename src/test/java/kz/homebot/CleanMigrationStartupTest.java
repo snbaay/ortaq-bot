@@ -12,6 +12,7 @@ import kz.homebot.bot.menu.MenuViews;
 import kz.homebot.domain.Member;
 import kz.homebot.service.DigestJob;
 import kz.homebot.service.CookingScheduleService;
+import kz.homebot.service.CookingEventService;
 import kz.homebot.service.MemberRegistrationService;
 import kz.homebot.service.PurchaseDraft;
 import kz.homebot.service.PurchaseService;
@@ -66,6 +67,7 @@ class CleanMigrationStartupTest {
     @Autowired MenuViews menus;
     @Autowired CookingHandler cooking;
     @Autowired CookingScheduleService schedules;
+    @Autowired CookingEventService cookingEvents;
     @Autowired CallbackRouter callbacks;
     @Autowired InteractionReplyRouter promptReplies;
 
@@ -292,13 +294,54 @@ class CleanMigrationStartupTest {
         return replies.getFirst();
     }
 
+    @Test
+    void readyCommandAndMenuShareSelectionWithoutCreditingTheClicker() {
+        long chat = -226L;
+        var cook = registration.registerMember(chat, "Kitchen", 101L, "Dana", null);
+        var helper = registration.registerMember(chat, "Kitchen", 102L, "Helper", null);
+        var clicker = registration.registerMember(chat, "Kitchen", 103L, "Ali", null);
+        var telegram = new CapturedTelegram(chat);
+        var source = new CommandContext.CommandSource("test_bot", 692, clicker, telegram.output);
+        var ctx = new CommandContext(chat, "group", new Sender(103L, "Ali", null), "dayyn", "", List.of(),
+                text -> telegram.output.send(chat, text, null), "/dayyn", source);
+        LocalDate date = LocalDate.now(CookingEventService.ZONE);
+
+        cooking.handle(ctx);
+        tap(telegram, clicker, 693, "confirm");
+        assertThat(cookingEvents.forDay(clicker, date)).isEmpty();
+        tap(telegram, clicker, 694, "pick:" + Long.toString(cook.getId(), 36));
+        tap(telegram, clicker, 695, "pick:" + Long.toString(helper.getId(), 36));
+        Message confirmation = telegram.messages.getLast();
+        tap(telegram, clicker, 696, "confirm");
+        var event = cookingEvents.forDay(clicker, date).orElseThrow();
+        assertThat(event.confirmerId()).isEqualTo(clicker.getId());
+        assertThat(event.scheduled()).isEmpty();
+        assertThat(event.actual()).extracting(CookingEventService.Cook::name).containsExactly("Dana", "Helper");
+        assertThat(telegram.messages.getLast().getText()).contains("Dana, Helper").doesNotContain("Ali");
+        assertThat(telegram.messages.getLast().getReplyMarkup().getKeyboard().stream().flatMap(List::stream)
+                .map(button -> button.getText())).contains("🍽️ Асқа кел!");
+
+        int sent = telegram.messages.size();
+        tap(telegram, confirmation, clicker, 697, "confirm");
+        assertThat(telegram.messages).hasSize(sent);
+
+        menus.main(clicker, chat, "menu", telegram.output);
+        tap(telegram, clicker, 698, "cook");
+        tap(telegram, clicker, 699, "ready");
+        assertThat(telegram.messages.getLast().getText()).contains("Dana, Helper");
+        assertThat(cookingEvents.forDay(clicker, date)).contains(event);
+    }
+
     private int pendingRequests(Member sender) {
         return jdbc.queryForObject("SELECT count(*) FROM repayment_request WHERE household_id = ? AND status = 'PENDING'",
                 Integer.class, sender.getHousehold().getId());
     }
 
     private void tap(CapturedTelegram telegram, Member sender, int updateId, String action) {
-        Message screen = telegram.messages.getLast();
+        tap(telegram, telegram.messages.getLast(), sender, updateId, action);
+    }
+
+    private void tap(CapturedTelegram telegram, Message screen, Member sender, int updateId, String action) {
         String data = screen.getReplyMarkup().getKeyboard().stream().flatMap(List::stream)
                 .map(button -> button.getCallbackData()).filter(token -> token.endsWith(":" + action))
                 .findFirst().orElseThrow();

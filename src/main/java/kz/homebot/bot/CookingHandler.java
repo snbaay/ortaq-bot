@@ -73,7 +73,11 @@ public class CookingHandler implements CommandHandler {
     private void showWeek(CommandContext ctx, Household household, LocalDate today) {
         var week = schedules.week(household, today);
         String todayNames = formatCooks(week.get(today.getDayOfWeek()));
-        StringBuilder reply = new StringBuilder(messages.getMessage("cooking.today", todayNames))
+        StringBuilder reply = new StringBuilder();
+        if (week.values().stream().allMatch(List::isEmpty)) {
+            reply.append(messages.getMessage("cooking.emptySchedule")).append("\n");
+        }
+        reply.append(messages.getMessage("cooking.today", todayNames))
                 .append("\n").append(messages.getMessage("cooking.week"));
         for (DayOfWeek day : DayOfWeek.values()) {
             String marker = day == today.getDayOfWeek() ? messages.getMessage("cooking.todayMark") + " " : "";

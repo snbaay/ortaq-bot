@@ -26,6 +26,10 @@ Completed **V2-02-01–04** and **V2-03-01–07**. Progress is **19/42 tasks**. 
 
 Task commits in order are 02-01 `1ac57b2`, 02-02 `ef8cbf1`, 02-03 `e7e4b44`, 02-04 `650ed4a`, 03-01 `2baad34`, 03-02 `673c52e`, 03-03 `8519555`, 03-04 `c5a63b9`, 03-05 `501b83a`, 03-06 `3aa9e00`, 03-07 `19e03cf`.
 
+### Batch 2026-12-03
+
+V2-04-01: The empty-state regression failed before the fix. The cooking menu and `/kezek` now show the same seven-day schedule, including swaps, days off and an empty-schedule message. Focused tests passed. Manual: **pending**.
+
 ## Blockers
 
 | Task | Evidence | Owner / next action |
@@ -70,7 +74,7 @@ Each task line specifies **scope/files**, **DB**, **test first**, **acceptance**
 
 ### V2-04 — Cooking and actual cooks
 
-- [ ] **V2-04-01** Week and day UI. Scope: cooking menu, `CookingScheduleService`, localization, tests. DB: none. Test first: effective swapped cook, day off, empty schedule. Acceptance: today and seven days match commands. Manual: set schedule and inspect menu. Commit: `feat: show cooking schedule in menu`. Depends: V2-02-03, V2-01-03.
+- [x] **V2-04-01** Week and day UI. Scope: cooking menu, `CookingScheduleService`, localization, tests. DB: none. Test first: effective swapped cook, day off, empty schedule. Acceptance: today and seven days match commands. Manual: set schedule and inspect menu. Commit: `feat: show cooking schedule in menu`. Depends: V2-02-03, V2-01-03.
 - [ ] **V2-04-02** Cooking event model. Scope: event/cook/correction entities, repos, service, tests. DB: `cooking_event`, `cooking_event_cook`, `cooking_correction`, unique household/date/occasion. Test first: snapshot scheduled after swap, multiple actual cooks, duplicate date, correction audit. Acceptance: confirmer is separate from cook list; no automatic credit. Manual: inspect dev DB rows after test flow. Commit: `feat: record actual cooking events`. Depends: V2-04-01, V2-00-02.
 - [ ] **V2-04-03** Ready flow and legacy `/dayyn`. Scope: `CookingHandler`, callbacks, tests. DB: event tables. Test first: clicker not selected, helper selected, empty selection, duplicate click, no schedule, command path. Acceptance: ready event once, group message lists actual cooks and offers `Асқа кел!`. Manual: ready by noncook, choose two cooks, repeat tap. Commit: `feat: confirm who cooked food`. Depends: V2-04-02.
 - [ ] **V2-04-04** Cooking correction and history. Scope: event service/menus/tests. DB: correction audit table. Test first: nonowner denial, manager edit, historical snapshot remains, duplicate correction. Acceptance: authorized explicit correction changes actual list with reason and history shows it. Manual: correct dev event, inspect history. Commit: `feat: correct and browse cooking history`. Depends: V2-04-03.

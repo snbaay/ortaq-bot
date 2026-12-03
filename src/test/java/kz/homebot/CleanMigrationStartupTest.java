@@ -2,6 +2,7 @@ package kz.homebot;
 
 import kz.homebot.bot.HomeTelegramBot;
 import kz.homebot.bot.CommandContext;
+import kz.homebot.bot.CookingHandler;
 import kz.homebot.bot.RepaymentHandler;
 import kz.homebot.bot.Sender;
 import kz.homebot.bot.TelegramOutput;
@@ -10,6 +11,7 @@ import kz.homebot.bot.interaction.InteractionReplyRouter;
 import kz.homebot.bot.menu.MenuViews;
 import kz.homebot.domain.Member;
 import kz.homebot.service.DigestJob;
+import kz.homebot.service.CookingScheduleService;
 import kz.homebot.service.MemberRegistrationService;
 import kz.homebot.service.PurchaseDraft;
 import kz.homebot.service.PurchaseService;
@@ -31,6 +33,9 @@ import org.telegram.telegrambots.meta.api.objects.message.Message;
 import org.telegram.telegrambots.meta.api.objects.replykeyboard.InlineKeyboardMarkup;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.util.Locale;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
@@ -59,6 +64,8 @@ class CleanMigrationStartupTest {
     @Autowired RepaymentRequestService repayments;
     @Autowired RepaymentHandler repaymentCommand;
     @Autowired MenuViews menus;
+    @Autowired CookingHandler cooking;
+    @Autowired CookingScheduleService schedules;
     @Autowired CallbackRouter callbacks;
     @Autowired InteractionReplyRouter promptReplies;
 
@@ -253,6 +260,36 @@ class CleanMigrationStartupTest {
 
         assertThat(pendingRequests(sender)).isEqualTo(2);
         assertThat(expenses.getHistory(sender.getHousehold())).isEmpty();
+    }
+
+    @Test
+    void scheduleButtonMatchesCommandForEmptyWeekAndHandover() {
+        long chat = -221L;
+        var ali = registration.registerMember(chat, "Schedule", 851L, "Ali", null);
+        var dana = registration.registerMember(chat, "Schedule", 852L, "Dana", null);
+        var telegram = new CapturedTelegram(chat);
+        menus.main(ali, chat, "Menu", telegram.output);
+        tap(telegram, ali, 681, "cook");
+        tap(telegram, ali, 682, "schedule");
+        assertThat(telegram.messages.getLast().getText()).endsWith(weekText(chat))
+                .contains("Кезек кестесі әлі бос.", "Бүгін: демалыс").hasLineCount(12);
+
+        LocalDate today = LocalDate.now(ZoneId.of("Asia/Almaty"));
+        String day = today.getDayOfWeek().name().substring(0, 3).toLowerCase(Locale.ROOT);
+        schedules.setSchedule(ali.getHousehold(), day + " Ali");
+        schedules.handOver(ali.getHousehold(), today, ali, "Dana");
+        tap(telegram, ali, 683, "schedule");
+
+        assertThat(telegram.messages.getLast().getText()).endsWith(weekText(chat))
+                .contains("Бүгін: " + dana.getDisplayName(), "демалыс")
+                .doesNotContain("Кезек кестесі әлі бос.", "Ali").hasLineCount(11);
+    }
+
+    private String weekText(long chat) {
+        List<String> replies = new ArrayList<>();
+        cooking.handle(new CommandContext(chat, "group", new Sender(851L, "Ali", null),
+                "kezek", "", List.of(), replies::add));
+        return replies.getFirst();
     }
 
     private int pendingRequests(Member sender) {

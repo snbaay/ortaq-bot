@@ -1,15 +1,25 @@
 package kz.homebot;
 
 import kz.homebot.config.LegacySchemaMigrationStrategy;
+import kz.homebot.domain.ChoreLog;
+import kz.homebot.domain.CookingSchedule;
+import kz.homebot.domain.CookingSwap;
+import kz.homebot.domain.Expense;
+import kz.homebot.domain.ExpenseShare;
+import kz.homebot.domain.Household;
+import kz.homebot.domain.Member;
+import kz.homebot.domain.Note;
+import kz.homebot.domain.PaymentDeadline;
+import kz.homebot.domain.ShoppingItem;
 import org.flywaydb.core.Flyway;
+import org.hibernate.boot.MetadataSources;
+import org.hibernate.boot.model.naming.CamelCaseToUnderscoresNamingStrategy;
+import org.hibernate.boot.registry.StandardServiceRegistryBuilder;
+import org.hibernate.cfg.AvailableSettings;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
-import org.springframework.transaction.annotation.Propagation;
-import org.springframework.transaction.annotation.Transactional;
 
 import javax.sql.DataSource;
 import java.nio.file.Files;
@@ -22,15 +32,13 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-@DataJpaTest(properties = "spring.flyway.enabled=false")
-@Transactional(propagation = Propagation.NOT_SUPPORTED)
 class MigrationIntegrationTest {
-    @Autowired DataSource legacyDataSource;
-    @Autowired JdbcTemplate legacyJdbc;
     @TempDir Path tempDir;
 
     @Test
     void existingPreV2SchemaIsBaselinedWithoutChangingLedgerOrCookingRows() {
+        DataSource legacyDataSource = legacyDataSource();
+        var legacyJdbc = new JdbcTemplate(legacyDataSource);
 
         legacyJdbc.update("INSERT INTO household(id, telegram_chat_id, title, created_at) VALUES (10, -123, 'Home', CURRENT_TIMESTAMP)");
         legacyJdbc.update("INSERT INTO member(id, household_id, telegram_user_id, display_name, created_at) VALUES (11, 10, 101, 'A', CURRENT_TIMESTAMP), (12, 10, 102, 'B', CURRENT_TIMESTAMP), (13, 10, 103, 'C', CURRENT_TIMESTAMP)");
@@ -126,5 +134,25 @@ class MigrationIntegrationTest {
 
     private static DataSource newDataSource() {
         return new DriverManagerDataSource("jdbc:h2:mem:migration_" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1", "sa", "");
+    }
+
+    private static DataSource legacyDataSource() {
+        DataSource dataSource = newDataSource();
+        var registry = new StandardServiceRegistryBuilder()
+                .applySetting(AvailableSettings.JAKARTA_NON_JTA_DATASOURCE, dataSource)
+                .applySetting(AvailableSettings.HBM2DDL_AUTO, "create")
+                .applySetting(AvailableSettings.PHYSICAL_NAMING_STRATEGY, CamelCaseToUnderscoresNamingStrategy.class)
+                .build();
+        try {
+            // Freeze model discovery at the entities that existed before Flyway.
+            var source = new MetadataSources(registry);
+            List.of(Household.class, Member.class, Expense.class, ExpenseShare.class, CookingSchedule.class,
+                    CookingSwap.class, ShoppingItem.class, Note.class, ChoreLog.class, PaymentDeadline.class)
+                    .forEach(source::addAnnotatedClass);
+            source.buildMetadata().buildSessionFactory().close();
+        } finally {
+            StandardServiceRegistryBuilder.destroy(registry);
+        }
+        return dataSource;
     }
 }

@@ -65,7 +65,21 @@ public class CookingMenu implements CallbackRouter.Handler, InteractionReplyRout
             showReady(member, chat, confirmed.get(), output);
             return;
         }
-        var initial = new Draft(today, events.suggestions(member, today), null, 0);
+        openDraft(member, chat, today, 1, output);
+    }
+
+    public void openExtraReady(Member member, long chat, TelegramOutput output) {
+        var today = LocalDate.now(CookingEventService.ZONE);
+        int occasion = events.nextOccasion(member, today);
+        if (occasion == 0) {
+            output.send(chat, messages.getMessage("v2.denied"), null);
+            return;
+        }
+        openDraft(member, chat, today, occasion, output);
+    }
+
+    private void openDraft(Member member, long chat, LocalDate today, int occasion, TelegramOutput output) {
+        var initial = new Draft(today, events.suggestions(member, today), null, 0, occasion);
         var row = sessions.withOwned(member, chat, KIND, "select", write(initial), session -> {
             if (!read(session).date().equals(today)) {
                 sessions.advance(session, "closed", session.payload(), true);
@@ -75,7 +89,7 @@ public class CookingMenu implements CallbackRouter.Handler, InteractionReplyRout
             return sessions.advance(session, state, session.payload(), false);
         });
         if (row == null) {
-            openReady(member, chat, output);
+            openDraft(member, chat, today, occasion, output);
         } else {
             showDraft(row, member, output);
         }
@@ -136,7 +150,8 @@ public class CookingMenu implements CallbackRouter.Handler, InteractionReplyRout
         if (action.matches("page:[0-9]{1,6}")) {
             int page = Integer.parseInt(action.substring(5));
             if (page * PAGE_SIZE < candidates.size()) {
-                return sessions.advance(row, "select", write(new Draft(draft.date(), draft.cooks(), draft.note(), page)), false);
+                return sessions.advance(row, "select",
+                        write(new Draft(draft.date(), draft.cooks(), draft.note(), page, draft.occasion())), false);
             }
         }
         if (action.matches("pick:[0-9a-z]{1,13}")) {
@@ -146,7 +161,8 @@ public class CookingMenu implements CallbackRouter.Handler, InteractionReplyRout
                 if (!selected.remove(Long.valueOf(id))) {
                     selected.add(id);
                 }
-                return sessions.advance(row, "select", write(new Draft(draft.date(), selected, draft.note(), draft.page())), false);
+                return sessions.advance(row, "select",
+                        write(new Draft(draft.date(), selected, draft.note(), draft.page(), draft.occasion())), false);
             }
         }
         return null;
@@ -168,7 +184,7 @@ public class CookingMenu implements CallbackRouter.Handler, InteractionReplyRout
             if (draft.cooks().isEmpty()) {
                 return new CookingEventService.Confirmation(null, false);
             }
-            var confirmed = events.confirmOnce(call.member(), draft.date(), draft.cooks(), draft.note());
+            var confirmed = events.confirmOccasion(call.member(), draft.date(), draft.occasion(), draft.cooks(), draft.note());
             sessions.finish(row, Long.toString(confirmed.event().id()));
             return confirmed;
         });
@@ -201,7 +217,8 @@ public class CookingMenu implements CallbackRouter.Handler, InteractionReplyRout
             if (!"note".equals(row.state()) || !draft.date().equals(LocalDate.now(CookingEventService.ZONE))) {
                 return null;
             }
-            return sessions.advance(row, "select", write(new Draft(draft.date(), draft.cooks(), note, draft.page())), false);
+            return sessions.advance(row, "select",
+                    write(new Draft(draft.date(), draft.cooks(), note, draft.page(), draft.occasion())), false);
         });
         if (next.isPresent()) {
             showDraft(next.get(), member, output);
@@ -221,9 +238,12 @@ public class CookingMenu implements CallbackRouter.Handler, InteractionReplyRout
             }
             case "select" -> {
                 var candidates = events.candidates(member);
-                addCookButtons(buttons, draft, candidates);
+                addCookButtons(buttons, draft.cooks(), draft.page(), candidates);
                 var actual = candidates.stream().filter(cook -> draft.cooks().contains(cook.id())).toList();
                 text += "\n" + messages.getMessage("cooking.actual", names(actual));
+                if (draft.occasion() > 1) {
+                    text += "\n" + messages.getMessage("cooking.occasion", draft.occasion());
+                }
                 if (draft.note() != null) {
                     text += "\n" + messages.getMessage("cooking.note", draft.note());
                 }
@@ -248,18 +268,18 @@ public class CookingMenu implements CallbackRouter.Handler, InteractionReplyRout
         }
     }
 
-    private void addCookButtons(List<MenuViews.Button> buttons, Draft draft, List<Cook> candidates) {
-        int end = Math.min(candidates.size(), (draft.page() + 1) * PAGE_SIZE);
-        for (int index = draft.page() * PAGE_SIZE; index < end; index++) {
+    static void addCookButtons(List<MenuViews.Button> buttons, List<Long> selected, int page, List<Cook> candidates) {
+        int end = Math.min(candidates.size(), (page + 1) * PAGE_SIZE);
+        for (int index = page * PAGE_SIZE; index < end; index++) {
             var cook = candidates.get(index);
-            buttons.add(new MenuViews.Button(draft.cooks().contains(cook.id()) ? "cooking.selected" : "menu.value",
+            buttons.add(new MenuViews.Button(selected.contains(cook.id()) ? "cooking.selected" : "menu.value",
                     "pick:" + Long.toString(cook.id(), 36), cook.name()));
         }
-        if (draft.page() > 0) {
-            buttons.add(new MenuViews.Button("catalog.previous", "page:" + (draft.page() - 1)));
+        if (page > 0) {
+            buttons.add(new MenuViews.Button("catalog.previous", "page:" + (page - 1)));
         }
         if (end < candidates.size()) {
-            buttons.add(new MenuViews.Button("catalog.next", "page:" + (draft.page() + 1)));
+            buttons.add(new MenuViews.Button("catalog.next", "page:" + (page + 1)));
         }
     }
 
@@ -292,7 +312,7 @@ public class CookingMenu implements CallbackRouter.Handler, InteractionReplyRout
         return views.send(shared, kind(), text, List.of(new MenuViews.Button("menu.meal", "meal")), output);
     }
 
-    private String names(List<Cook> cooks) {
+    String names(List<Cook> cooks) {
         return cooks.isEmpty() ? messages.getMessage("v2.empty")
                 : cooks.stream().map(Cook::name).collect(Collectors.joining(", "));
     }
@@ -313,5 +333,9 @@ public class CookingMenu implements CallbackRouter.Handler, InteractionReplyRout
         }
     }
 
-    private record Draft(LocalDate date, List<Long> cooks, String note, int page) {}
+    private record Draft(LocalDate date, List<Long> cooks, String note, int page, int occasion) {
+        private Draft {
+            occasion = Math.max(1, occasion);
+        }
+    }
 }

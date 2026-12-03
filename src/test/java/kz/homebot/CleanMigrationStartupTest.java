@@ -295,6 +295,40 @@ class CleanMigrationStartupTest {
     }
 
     @Test
+    void managerCorrectsCookingFromHistoryWithExplicitReasonAndPreview() {
+        long chat = -230L;
+        var manager = registration.registerMember(chat, "Kitchen", 101L, "Manager", null);
+        var cook = registration.registerMember(chat, "Kitchen", 102L, "Dana", null);
+        var confirmer = registration.registerMember(chat, "Kitchen", 103L, "Ali", null);
+        var event = cookingEvents.confirm(confirmer, LocalDate.now(CookingEventService.ZONE), List.of(cook.getId()), null);
+        var telegram = new CapturedTelegram(chat);
+        menus.main(manager, chat, "menu", telegram.output);
+        tap(telegram, manager, 710, "cook");
+        tap(telegram, manager, 711, "cookHistory");
+        tap(telegram, manager, 712, "event:" + Long.toString(event.id(), 36));
+        tap(telegram, manager, 713, "correct");
+        tap(telegram, manager, 714, "pick:" + Long.toString(cook.getId(), 36));
+        tap(telegram, manager, 715, "pick:" + Long.toString(confirmer.getId(), 36));
+        tap(telegram, manager, 716, "reason");
+        var reason = new Message();
+        reason.setChat(telegram.chat);
+        reason.setFrom(new User(manager.getTelegramUserId(), manager.getDisplayName(), false));
+        reason.setReplyToMessage(telegram.messages.getLast());
+        reason.setText("Ас дайындаған адам басқа.");
+        promptReplies.route(reason, telegram.output);
+
+        assertThat(telegram.messages.getLast().getText()).contains("Dana", "Ali", reason.getText());
+        assertThat(cookingEvents.find(manager, event.id())).contains(event);
+        Message preview = telegram.messages.getLast();
+        tap(telegram, manager, 717, "confirm");
+        tap(telegram, preview, manager, 718, "confirm");
+        var corrected = cookingEvents.find(manager, event.id()).orElseThrow();
+        assertThat(corrected.actual()).extracting(CookingEventService.Cook::name).containsExactly("Ali");
+        assertThat(corrected.corrections()).hasSize(1);
+        assertThat(telegram.messages.getLast().getText()).contains("Dana", "Ali", reason.getText());
+    }
+
+    @Test
     void readyCommandAndMenuShareSelectionWithoutCreditingTheClicker() {
         long chat = -226L;
         var cook = registration.registerMember(chat, "Kitchen", 101L, "Dana", null);

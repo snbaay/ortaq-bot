@@ -35,6 +35,37 @@ class CookingEventTest {
     @Autowired JdbcTemplate jdbc;
 
     @Test
+    void onlyConfirmerOrManagerMayCorrectAndReplayingConfirmationKeepsOneAuditRow() {
+        var manager = registration.registerMember(-229L, "Home", 101L, "Manager", null);
+        var cook = registration.registerMember(-229L, "Home", 102L, "Dana", null);
+        var confirmer = registration.registerMember(-229L, "Home", 103L, "Ali", null);
+        var other = registration.registerMember(-229L, "Home", 104L, "Other", null);
+        var date = LocalDate.of(2026, 12, 7);
+        schedules.setSchedule(manager.getHousehold(), "mon Dana");
+        var event = events.confirm(confirmer, date, List.of(cook.getId()), null);
+
+        assertThat(events.correct(other, event.id(), event.version(), List.of(other.getId()), "Reason", "other")).isEmpty();
+        var corrected = events.correct(manager, event.id(), event.version(), List.of(confirmer.getId()),
+                "Көмектескен адам", "manager-edit").orElseThrow();
+        assertThat(events.correct(manager, event.id(), event.version(), List.of(confirmer.getId()),
+                "Көмектескен адам", "manager-edit")).contains(corrected);
+        assertThat(events.correct(confirmer, event.id(), event.version(), List.of(cook.getId()),
+                "Ескі өзгеріс", "stale-edit")).isEmpty();
+        assertThat(corrected.corrections()).singleElement().satisfies(audit -> {
+            assertThat(audit.editorId()).isEqualTo(manager.getId());
+            assertThat(audit.before()).containsExactly(new CookingEventService.Cook(cook.getId(), "Dana"));
+            assertThat(audit.after()).containsExactly(new CookingEventService.Cook(confirmer.getId(), "Ali"));
+        });
+        assertThat(corrected.scheduled()).isEqualTo(event.scheduled());
+        assertThat(events.history(other, 0, 2)).containsExactly(corrected);
+
+        assertThatThrownBy(() -> events.confirmOccasion(other, date, 2, List.of(other.getId()), null))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThat(events.confirmOccasion(manager, date, 2, List.of(other.getId()), null).event().occasion()).isEqualTo(2);
+        assertThat(events.history(other, 0, 2)).extracting(CookingEventService.Event::occasion).containsExactly(2, 1);
+    }
+
+    @Test
     void concurrentReadyKeepsOneSwappedScheduleAndTwoActualCooksWithSeparateConfirmer() throws Exception {
         var date = LocalDate.of(2026, 12, 7);
         var ali = registration.registerMember(-224L, "Cooking", 101L, "Ali", null);

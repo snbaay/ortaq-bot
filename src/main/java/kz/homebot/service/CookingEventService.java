@@ -5,6 +5,7 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import kz.homebot.domain.Member;
 import kz.homebot.repository.MemberRepository;
+import kz.homebot.repository.HouseholdSettingsRepository;
 import kz.homebot.repository.UtcTimestamp;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
@@ -35,14 +36,16 @@ public class CookingEventService {
 
     private final JdbcTemplate jdbc;
     private final MemberRepository members;
+    private final HouseholdSettingsRepository settings;
     private final CookingScheduleService schedules;
     private final ObjectMapper json;
 
     public CookingEventService(JdbcTemplate jdbc, MemberRepository members, CookingScheduleService schedules,
-                               ObjectMapper json) {
+                               HouseholdSettingsRepository settings, ObjectMapper json) {
         this.jdbc = jdbc;
         this.members = members;
         this.schedules = schedules;
+        this.settings = settings;
         this.json = json;
     }
 
@@ -53,10 +56,22 @@ public class CookingEventService {
 
     @Transactional
     public Confirmation confirmOnce(Member confirmer, LocalDate date, Collection<Long> actualIds, String note) {
+        return confirmOccasion(confirmer, date, 1, actualIds, note);
+    }
+
+    @Transactional
+    public Confirmation confirmOccasion(Member confirmer, LocalDate date, int occasion,
+                                        Collection<Long> actualIds, String note) {
         long household = lockHousehold(confirmer);
-        var existing = headerForDay(household, date, 1);
+        if (occasion < 1 || occasion > 1 && !isManager(confirmer)) {
+            throw new IllegalArgumentException("Cannot create cooking occasion");
+        }
+        var existing = headerForDay(household, date, occasion);
         if (existing.isPresent()) {
             return new Confirmation(event(existing.get()), false);
+        }
+        if (occasion > 1 && occasion != latestOccasion(household, date) + 1) {
+            throw new IllegalArgumentException("Invalid cooking occasion");
         }
         List<Cook> actual = validCooks(confirmer, actualIds);
         String cleanNote = shortText(note, false);
@@ -65,17 +80,18 @@ public class CookingEventService {
         var key = new GeneratedKeyHolder();
         jdbc.update(connection -> {
             var statement = connection.prepareStatement("""
-                    INSERT INTO cooking_event(household_id, cook_date, confirmed_by_member_id, confirmed_at, note,
+                    INSERT INTO cooking_event(household_id, cook_date, occasion_no, confirmed_by_member_id, confirmed_at, note,
                         next_announcement_at)
-                    VALUES (?, ?, ?, ?, ?, ?)
+                    VALUES (?, ?, ?, ?, ?, ?, ?)
                     """, new String[]{"id"});
             statement.setLong(1, household);
             statement.setObject(2, date);
-            statement.setLong(3, confirmer.getId());
+            statement.setInt(3, occasion);
+            statement.setLong(4, confirmer.getId());
             var now = UtcTimestamp.from(Instant.now());
-            statement.setObject(4, now);
-            statement.setString(5, cleanNote);
-            statement.setObject(6, now);
+            statement.setObject(5, now);
+            statement.setString(6, cleanNote);
+            statement.setObject(7, now);
             return statement;
         }, key);
         long id = Objects.requireNonNull(key.getKey()).longValue();
@@ -94,12 +110,43 @@ public class CookingEventService {
         return header(requireMember(member), id).map(this::event);
     }
 
+    @Transactional(readOnly = true)
+    public List<Event> history(Member member, int offset, int count) {
+        return jdbc.query("""
+                SELECT * FROM cooking_event WHERE household_id = ?
+                ORDER BY cook_date DESC, occasion_no DESC LIMIT ? OFFSET ?
+                """, HEADER, requireMember(member), count, offset).stream().map(this::event).toList();
+    }
+
+    public boolean isManager(Member member) {
+        return settings.findById(requireMember(member)).map(row -> Objects.equals(row.getManagerMemberId(), member.getId()))
+                .orElse(false);
+    }
+
+    public boolean canCorrect(Member member, Event event) {
+        return header(requireMember(member), event.id())
+                .filter(row -> row.confirmerId() == member.getId() || isManager(member)).isPresent();
+    }
+
+    public int nextOccasion(Member member, LocalDate date) {
+        if (!isManager(member)) {
+            return 0;
+        }
+        int latest = latestOccasion(member.getHousehold().getId(), date);
+        return latest == 0 ? 0 : latest + 1;
+    }
+
+    private int latestOccasion(long household, LocalDate date) {
+        return jdbc.queryForObject("SELECT coalesce(max(occasion_no), 0) FROM cooking_event WHERE household_id = ? AND cook_date = ?",
+                Integer.class, household, date);
+    }
+
     @Transactional
     public Optional<Event> correct(Member editor, long id, int expectedVersion,
                                    Collection<Long> actualIds, String reason, String confirmationKey) {
         long household = lockHousehold(editor);
         var header = header(household, id).orElse(null);
-        if (header == null || header.confirmerId() != editor.getId()) {
+        if (header == null || header.confirmerId() != editor.getId() && !isManager(editor)) {
             return Optional.empty();
         }
         if (jdbc.queryForObject("""

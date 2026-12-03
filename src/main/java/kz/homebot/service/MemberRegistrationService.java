@@ -1,8 +1,10 @@
 package kz.homebot.service;
 
 import kz.homebot.domain.Household;
+import kz.homebot.domain.HouseholdSettings;
 import kz.homebot.domain.Member;
 import kz.homebot.repository.HouseholdRepository;
+import kz.homebot.repository.HouseholdSettingsRepository;
 import kz.homebot.repository.MemberRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -20,12 +22,14 @@ public class MemberRegistrationService {
 
     private final HouseholdRepository householdRepository;
     private final MemberRepository memberRepository;
+    private final HouseholdSettingsRepository householdSettings;
     private final MessageService messages;
 
     public MemberRegistrationService(HouseholdRepository householdRepository, MemberRepository memberRepository,
-                                     MessageService messages) {
+                                     HouseholdSettingsRepository householdSettings, MessageService messages) {
         this.householdRepository = householdRepository;
         this.memberRepository = memberRepository;
+        this.householdSettings = householdSettings;
         this.messages = messages;
     }
 
@@ -37,7 +41,8 @@ public class MemberRegistrationService {
     @Transactional
     public Member registerMember(Long telegramChatId, String chatTitle, Long telegramUserId, String firstName,
                                  String lastName, String username) {
-        Household household = householdRepository.findByTelegramChatId(telegramChatId)
+        var existingHousehold = householdRepository.findByTelegramChatId(telegramChatId);
+        Household household = existingHousehold
                 .orElseGet(() -> {
                     String title = (chatTitle != null && !chatTitle.isBlank())
                             ? chatTitle.trim() : messages.getMessage("household.defaultTitle");
@@ -65,6 +70,9 @@ public class MemberRegistrationService {
         Member newMember = new Member(household, telegramUserId, displayName, LocalDateTime.now());
         newMember.setTelegramUsername(username);
         Member savedMember = memberRepository.save(newMember);
+        if (existingHousehold.isEmpty()) {
+            householdSettings.save(new HouseholdSettings(household.getId(), savedMember.getId()));
+        }
         log.info("Registered member {} in household {}", savedMember.getDisplayName(), household.getTitle());
         return savedMember;
     }

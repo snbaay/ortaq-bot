@@ -50,6 +50,8 @@ V2-06-01: Focused tests passed for default settings of existing households, mana
 
 V2-05-05: Focused tests passed for selected mentions, private start plus opt-in, quiet-hours suppression, cross-household initiator cooldown, daily household cap and replay. Manual: **pending**.
 
+**Checkpoint: 30/42 tasks complete.** This batch completed V2-04-01–05, V2-05-01–05, and V2-06-01 in 11 task commits through `3fdbd5b`. The full Maven suite passed with 173 tests across 48 suites, zero failures or errors, and one intentionally skipped staging rehearsal. Migrations V8–V15 passed on clean and populated H2 fixtures. Manual Telegram verification for this batch is pending. Resume at **V2-06-02**.
+
 ## Blockers
 
 | Task | Evidence | Owner / next action |

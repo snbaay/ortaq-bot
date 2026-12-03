@@ -23,11 +23,14 @@ public class CallAnnouncements implements CallbackRouter.Handler {
     private final CallService calls;
     private final AllowedChats allowedChats;
     private final MessageService messages;
+    private final StoreNeedsMenu storeNeeds;
 
-    public CallAnnouncements(CallService calls, AllowedChats allowedChats, MessageService messages) {
+    public CallAnnouncements(CallService calls, AllowedChats allowedChats, MessageService messages,
+                             StoreNeedsMenu storeNeeds) {
         this.calls = calls;
         this.allowedChats = allowedChats;
         this.messages = messages;
+        this.storeNeeds = storeNeeds;
     }
 
     @Override public String kind() { return "s"; }
@@ -41,6 +44,10 @@ public class CallAnnouncements implements CallbackRouter.Handler {
         }
         long chat = call.message().getChatId();
         int messageId = call.message().getMessageId();
+        if ("need".equals(data[1]) || "list".equals(data[1])) {
+            storeNeeds.fromAnnouncement(call, data[0], messageId, "need".equals(data[1]));
+            return;
+        }
         Optional<Event> updated;
         if ("close".equals(data[1])) {
             updated = calls.close(call.member(), chat, data[0], messageId);
@@ -93,6 +100,10 @@ public class CallAnnouncements implements CallbackRouter.Handler {
     private InlineKeyboardMarkup keyboard(Event event) {
         var buttons = new ArrayList<InlineKeyboardRow>();
         if (event.status() == Status.OPEN) {
+            if (event.type() == CallType.STORE) {
+                buttons.add(button(event, messages.getMessage("call.store.need"), "need"));
+                buttons.add(button(event, messages.getMessage("call.store.list"), "list"));
+            }
             for (Reply reply : event.type().replies()) {
                 buttons.add(button(event, replyLabel(event.type(), reply), reply.name().toLowerCase(Locale.ROOT)));
             }

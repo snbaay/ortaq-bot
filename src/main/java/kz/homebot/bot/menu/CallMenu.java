@@ -38,7 +38,7 @@ public class CallMenu implements CallbackRouter.Handler, MainMenuHandler.Destina
     }
 
     @Override public String kind() { return "q"; }
-    @Override public boolean supports(String action) { return "meal".equals(action) || "tea".equals(action); }
+    @Override public boolean supports(String action) { return java.util.List.of("meal", "tea", "store").contains(action); }
 
     @Override
     public void open(String action, CallbackRouter.Call call) {

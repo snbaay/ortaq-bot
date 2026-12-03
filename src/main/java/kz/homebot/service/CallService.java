@@ -17,6 +17,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Function;
 
 @Service
 public class CallService {
@@ -128,6 +129,13 @@ public class CallService {
     public Optional<Event> close(Member actor, long chat, String token, int messageId) {
         var event = lockAnnouncement(actor, chat, token, messageId).filter(row -> row.initiatorId() == actor.getId());
         return event.map(row -> row.status() == Status.OPEN ? transition(row.id(), Status.CLOSED) : row);
+    }
+
+    @Transactional
+    public <T> Optional<T> withOpenCall(Member actor, long chat, String token, int messageId, CallType type,
+                                       Function<Event, T> action) {
+        return lockAnnouncement(actor, chat, token, messageId)
+                .filter(event -> event.status() == Status.OPEN && event.type() == type).map(action);
     }
 
     public Map<Reply, Integer> responses(Event event) {

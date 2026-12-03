@@ -42,6 +42,8 @@ V2-05-01: Focused tests passed for the durable call and response engine, duplica
 
 V2-05-02: Tea and meal invitations use previews and shared response buttons. Focused tests passed for response labels, edited summaries, the ready event link and replay protection. Manual: **pending**.
 
+V2-05-03: Store calls use the existing to-buy list. Focused tests passed for prompt-bound additions, viewing the list, rejecting input after close, and zero financial writes. Manual: **pending**.
+
 ## Blockers
 
 | Task | Evidence | Owner / next action |
@@ -96,7 +98,7 @@ Each task line specifies **scope/files**, **DB**, **test first**, **acceptance**
 
 - [x] **V2-05-01** Shared social event and response engine. Scope: call service/entities/repos/callbacks/tests. DB: `social_event`, `social_response`, unique response and source update. Test first: repeat/change response, expiry, close, wrong household, double creation. Acceptance: one announcement/event, one mutable response per member. Manual: two users respond and change choice. Commit: `feat: persist group calls and replies`. Depends: V2-02-04.
 - [x] **V2-05-02** Tea and food invitations. Scope: call menus/localization/tests. DB: social event/response rows. Test first: all response options, food save-some choice, ready-event call link. Acceptance: exact spec buttons, concise group summary. Manual: send tea and food invitations with two users. Commit: `feat: invite roommates for tea and food`. Depends: V2-05-01, V2-04-03.
-- [ ] **V2-05-03** Store request. Scope: call and shopping handlers/services/tests. DB: social event link to existing shopping items if useful, no expense. Test first: add need via reply, close rejection, `/tizim` remains active. Acceptance: store call reuses to-buy list and never posts financial entry. Manual: announce, add need, close, try stale button. Commit: `feat: coordinate store runs`. Depends: V2-05-01, V2-03-06.
+- [x] **V2-05-03** Store request. Scope: call and shopping handlers/services/tests. DB: social event link to existing shopping items if useful, no expense. Test first: add need via reply, close rejection, `/tizim` remains active. Acceptance: store call reuses to-buy list and never posts financial entry. Manual: announce, add need, close, try stale button. Commit: `feat: coordinate store runs`. Depends: V2-05-01, V2-03-06.
 - [ ] **V2-05-04** Play and guests. Scope: call menus, custom reply prompts, tests. DB: event choice/note/arrival. Test first: FIFA/movie/walk/custom, invalid custom, guest approximate time, acknowledge. Acceptance: join/decline and guest acknowledgment work; discussion returns to ordinary group chat. Manual: create both types and respond. Commit: `feat: organize play and guest calls`. Depends: V2-05-01.
 - [ ] **V2-05-05** Urgent selected mentions and private opt-in. Scope: call service, private-start tracking, tests. DB: `member_private_opt_in`, rate-limit event query. Test first: selected-only mentions, unstarted bot no DM, rate cap, quiet hours, repeat request. Acceptance: group mention preview/confirm, no voice call claim, at most one/user/30m and four/household/day. Manual: dev users opt in/out and test quiet setting. Commit: `feat: add bounded urgent attention`. Depends: V2-05-01, V2-06-01.
 

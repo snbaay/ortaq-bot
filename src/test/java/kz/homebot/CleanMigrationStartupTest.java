@@ -372,6 +372,38 @@ class CleanMigrationStartupTest {
     }
 
     @Test
+    void aStoreCallUsesTheOpenShoppingListAndRejectsAReplyAfterClosing() {
+        long chat = -242L;
+        var shopper = registration.registerMember(chat, "Store", 81L, "Dana", null);
+        var neighbor = registration.registerMember(chat, "Store", 82L, "Ali", null);
+        var telegram = new CapturedTelegram(chat);
+        menus.main(shopper, chat, "menu", telegram.output);
+        tap(telegram, shopper, 740, "calls");
+        tap(telegram, shopper, 741, "store");
+        tap(telegram, shopper, 742, "confirm");
+        Message store = telegram.messages.getLast();
+        tap(telegram, store, neighbor, 743, "need");
+        Message prompt = telegram.messages.getLast();
+        var reply = new Message();
+        reply.setFrom(new User(82L, "Ali", false));
+        reply.setChat(telegram.chat);
+        reply.setReplyToMessage(prompt);
+        reply.setText("сүт");
+        promptReplies.route(reply, telegram.output);
+        assertThat(shopping.open(shopper.getHousehold())).extracting(item -> item.getText()).containsExactly("сүт");
+        tap(telegram, store, neighbor, 744, "list");
+        assertThat(telegram.messages.getLast().getText()).contains("сүт");
+        tap(telegram, store, neighbor, 745, "need");
+        reply.setReplyToMessage(telegram.messages.getLast());
+        tap(telegram, store, shopper, 746, "close");
+        reply.setText("нан");
+        promptReplies.route(reply, telegram.output);
+        assertThat(telegram.messages.getLast().getText()).contains("Шақыру аяқталды");
+        assertThat(shopping.open(shopper.getHousehold())).extracting(item -> item.getText()).containsExactly("сүт");
+        assertThat(expenses.getHistory(shopper.getHousehold())).isEmpty();
+    }
+
+    @Test
     void quickInvitationsPreviewAndReadyMealLinksToTheExistingCookingEvent() {
         long chat = -240L;
         var host = registration.registerMember(chat, "Calls", 81L, "Dana", null);

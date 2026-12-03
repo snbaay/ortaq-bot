@@ -8,12 +8,17 @@ import kz.homebot.service.CallService.CallType;
 import kz.homebot.service.CallService.Event;
 import kz.homebot.service.CallService.Reply;
 import kz.homebot.service.CallService.Status;
+import kz.homebot.service.CookingEventService;
 import kz.homebot.service.MessageService;
+import kz.homebot.service.NotificationService;
+import kz.homebot.service.PrivateAlertService;
 import org.springframework.stereotype.Component;
 import org.telegram.telegrambots.meta.api.objects.replykeyboard.InlineKeyboardMarkup;
 import org.telegram.telegrambots.meta.api.objects.replykeyboard.buttons.InlineKeyboardRow;
 
 import java.util.ArrayList;
+import java.time.LocalTime;
+import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.stream.Collectors;
@@ -24,13 +29,17 @@ public class CallAnnouncements implements CallbackRouter.Handler {
     private final AllowedChats allowedChats;
     private final MessageService messages;
     private final StoreNeedsMenu storeNeeds;
+    private final PrivateAlertService privateAlerts;
+    private final NotificationService notifications;
 
     public CallAnnouncements(CallService calls, AllowedChats allowedChats, MessageService messages,
-                             StoreNeedsMenu storeNeeds) {
+                             StoreNeedsMenu storeNeeds, PrivateAlertService privateAlerts, NotificationService notifications) {
         this.calls = calls;
         this.allowedChats = allowedChats;
         this.messages = messages;
         this.storeNeeds = storeNeeds;
+        this.privateAlerts = privateAlerts;
+        this.notifications = notifications;
     }
 
     @Override public String kind() { return "s"; }
@@ -88,6 +97,12 @@ public class CallAnnouncements implements CallbackRouter.Handler {
             return false;
         }
         calls.announced(event.id(), sent.getMessageId());
+        for (var target : privateAlerts.targets(event, LocalTime.now(CookingEventService.ZONE))) {
+            notifications.privateUrgent(event, target).ifPresent(delivery -> {
+                var dm = output.send(target.chat(), messages.getMessage("call.urgent", safeName(event.initiator())), null);
+                notifications.finish(delivery, dm == null ? null : dm.getMessageId());
+            });
+        }
         return true;
     }
 
@@ -97,7 +112,8 @@ public class CallAnnouncements implements CallbackRouter.Handler {
 
     private String text(Event event) {
         String key = "call." + event.type().name().toLowerCase(Locale.ROOT);
-        String header = messages.getMessage(key, event.initiator(), event.choice(), event.note());
+        String header = event.type() == CallType.URGENT ? urgentText(event.initiator(), calls.recipients(event), false)
+                : messages.getMessage(key, event.initiator(), event.choice(), event.note());
         if (event.note() != null) {
             header += "\n" + messages.getMessage("call.note", event.note());
         }
@@ -107,6 +123,20 @@ public class CallAnnouncements implements CallbackRouter.Handler {
                 .collect(Collectors.joining(" · "));
         return header + (summary.isEmpty() ? "" : "\n" + summary)
                 + (event.status() == Status.OPEN ? "" : "\n" + messages.getMessage("call.ended"));
+    }
+
+    String urgentText(String sender, List<CallService.Recipient> recipients, boolean preview) {
+        String names = recipients.stream().map(target -> target.hasUsername()
+                ? (preview ? "＠" : "@") + target.username() : safeName(target.name())).collect(Collectors.joining(", "));
+        String header = messages.getMessage("call.urgent", safeName(sender)) + "\n" + names;
+        if (!recipients.isEmpty() && recipients.stream().noneMatch(CallService.Recipient::hasUsername)) {
+            header += "\n" + messages.getMessage("call.urgent.noMentions");
+        }
+        return header;
+    }
+
+    private static String safeName(String name) {
+        return name.replace('@', '＠');
     }
 
     private InlineKeyboardMarkup keyboard(Event event) {

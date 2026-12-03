@@ -12,6 +12,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.EnumMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -32,7 +33,7 @@ public class CallService {
             rs.getString("choice"), rs.getString("note"),
             UtcTimestamp.instant(rs.getObject("arrival_at", LocalDateTime.class)),
             rs.getObject("message_id", Integer.class), UtcTimestamp.instant(rs.getObject("expires_at", LocalDateTime.class)),
-            rs.getObject("cooking_event_id", Long.class));
+            rs.getObject("cooking_event_id", Long.class), rs.getBoolean("private_requested"));
 
     private final JdbcTemplate jdbc;
 
@@ -48,6 +49,16 @@ public class CallService {
     @Transactional
     public Optional<Event> create(Member member, CallType type, String choice, String note, Instant arrival,
                                   Long cooking, String source) {
+        return create(member, type, choice, note, arrival, cooking, source, List.of(), false);
+    }
+
+    @Transactional
+    public Optional<Event> createUrgent(Member member, List<Long> recipients, boolean privateRequested, String source) {
+        return create(member, CallType.URGENT, null, null, null, null, source, recipients, privateRequested);
+    }
+
+    private Optional<Event> create(Member member, CallType type, String choice, String note, Instant arrival,
+                                   Long cooking, String source, List<Long> recipients, boolean privateRequested) {
         long household = requireMember(member);
         jdbc.queryForObject("SELECT id FROM household WHERE id = ? FOR UPDATE", Long.class, household);
         var existing = jdbc.query(SELECT + " WHERE e.household_id = ? AND e.initiator_member_id = ? AND e.source_update_id = ?",
@@ -68,19 +79,17 @@ public class CallService {
             }
         }
         Instant now = Instant.now();
-        int recent = jdbc.queryForObject("""
-                SELECT count(*) FROM social_event WHERE household_id = ? AND initiator_member_id = ?
-                AND event_type <> 'URGENT' AND created_at > ?
-                """, Integer.class, household, member.getId(), UtcTimestamp.from(now.minus(Duration.ofMinutes(30))));
-        if (recent >= 3 || type == CallType.URGENT) {
+        List<Recipient> targets = type == CallType.URGENT ? selected(member, recipients) : List.of();
+        if (type == CallType.URGENT ? targets.isEmpty() || urgentLimit(member, now) : ordinaryLimit(member, now)) {
             return Optional.empty();
         }
         var key = new GeneratedKeyHolder();
         jdbc.update(connection -> {
             var statement = connection.prepareStatement("""
                     INSERT INTO social_event(household_id, initiator_member_id, event_type, status, choice, note,
-                        arrival_at, token, created_at, expires_at, source_update_id, next_announcement_at, cooking_event_id)
-                    VALUES (?, ?, ?, 'OPEN', ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        arrival_at, token, created_at, expires_at, source_update_id, next_announcement_at, cooking_event_id,
+                        private_requested)
+                    VALUES (?, ?, ?, 'OPEN', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """, new String[]{"id"});
             statement.setLong(1, household);
             statement.setLong(2, member.getId());
@@ -94,9 +103,62 @@ public class CallService {
             statement.setString(10, source);
             statement.setObject(11, UtcTimestamp.from(now));
             statement.setObject(12, cooking);
+            statement.setBoolean(13, type == CallType.URGENT && privateRequested);
             return statement;
         }, key);
-        return byId(Objects.requireNonNull(key.getKey()).longValue());
+        long id = Objects.requireNonNull(key.getKey()).longValue();
+        if (type == CallType.URGENT) {
+            jdbc.batchUpdate("INSERT INTO social_urgent_recipient(event_id, member_id) VALUES (?, ?)",
+                    targets.stream().map(target -> new Object[]{id, target.id()}).toList());
+        }
+        return byId(id);
+    }
+
+    private boolean ordinaryLimit(Member member, Instant now) {
+        return jdbc.queryForObject("""
+                SELECT count(*) FROM social_event WHERE household_id = ? AND initiator_member_id = ?
+                AND event_type <> 'URGENT' AND created_at > ?
+                """, Integer.class, member.getHousehold().getId(), member.getId(),
+                UtcTimestamp.from(now.minus(Duration.ofMinutes(30)))) >= 3;
+    }
+
+    private boolean urgentLimit(Member member, Instant now) {
+        long user = member.getTelegramUserId();
+        jdbc.queryForList("SELECT id FROM member WHERE telegram_user_id = ? ORDER BY id FOR UPDATE", Long.class, user);
+        var perUser = jdbc.queryForObject("""
+                SELECT count(*) FROM social_event e JOIN member m ON m.id = e.initiator_member_id
+                WHERE m.telegram_user_id = ? AND e.event_type = 'URGENT' AND e.created_at > ?
+                """, Integer.class, user, UtcTimestamp.from(now.minus(Duration.ofMinutes(30))));
+        var day = now.atZone(CookingEventService.ZONE).toLocalDate().atStartOfDay(CookingEventService.ZONE).toInstant();
+        return perUser > 0 || jdbc.queryForObject("""
+                SELECT count(*) FROM social_event WHERE household_id = ? AND event_type = 'URGENT' AND created_at >= ?
+                """, Integer.class, member.getHousehold().getId(), UtcTimestamp.from(day)) >= 4;
+    }
+
+    public List<Recipient> candidates(Member member) {
+        return jdbc.query("""
+                SELECT id, display_name, telegram_username FROM member WHERE household_id = ? AND id <> ? ORDER BY id
+                """, CallService::recipient, requireMember(member), member.getId());
+    }
+
+    public List<Recipient> selected(Member member, List<Long> ids) {
+        var distinct = new HashSet<>(ids);
+        var selected = candidates(member).stream().filter(candidate -> distinct.contains(candidate.id())).toList();
+        if (selected.size() != distinct.size()) {
+            throw new IllegalArgumentException("Unknown urgent call recipient");
+        }
+        return selected;
+    }
+
+    public List<Recipient> recipients(Event event) {
+        return jdbc.query("""
+                SELECT m.id, m.display_name, m.telegram_username FROM social_urgent_recipient r JOIN member m ON m.id = r.member_id
+                WHERE r.event_id = ? AND m.household_id = ? ORDER BY m.id
+                """, CallService::recipient, event.id(), event.householdId());
+    }
+
+    private static Recipient recipient(java.sql.ResultSet row, int index) throws java.sql.SQLException {
+        return new Recipient(row.getLong("id"), row.getString("display_name"), row.getString("telegram_username"));
     }
 
     @Transactional
@@ -110,6 +172,11 @@ public class CallService {
             return existing;
         }
         if (!event.type().replies().contains(choice)) {
+            return Optional.empty();
+        }
+        if (event.type() == CallType.URGENT && jdbc.queryForObject("""
+                SELECT count(*) FROM social_urgent_recipient WHERE event_id = ? AND member_id = ?
+                """, Integer.class, event.id(), actor.getId()) != 1) {
             return Optional.empty();
         }
         var previous = jdbc.queryForList("SELECT choice FROM social_response WHERE event_id = ? AND member_id = ?",
@@ -234,5 +301,11 @@ public class CallService {
 
     public record Event(long id, String token, long householdId, long chat, long initiatorId, String initiator,
                         CallType type, Status status, String choice, String note, Instant arrivalAt,
-                        Integer messageId, Instant expiresAt, Long cookingEventId) {}
+                        Integer messageId, Instant expiresAt, Long cookingEventId, boolean privateRequested) {}
+
+    public record Recipient(long id, String name, String username) {
+        public boolean hasUsername() {
+            return username != null && username.matches("[a-zA-Z0-9_]{1,32}");
+        }
+    }
 }

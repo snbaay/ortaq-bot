@@ -16,6 +16,7 @@ import kz.homebot.service.HouseholdSettingsService.TimeSetting;
 import kz.homebot.service.ManagerElectionService;
 import kz.homebot.service.ManagerElectionService.Election;
 import kz.homebot.service.MessageService;
+import kz.homebot.service.PrivateAlertService;
 import org.springframework.stereotype.Component;
 import org.telegram.telegrambots.meta.api.objects.message.Message;
 import org.telegram.telegrambots.meta.api.objects.replykeyboard.ForceReplyKeyboard;
@@ -38,10 +39,12 @@ public class HouseholdSettingsMenu implements CallbackRouter.Handler, Interactio
     private final MemberRepository members;
     private final MessageService messages;
     private final ObjectMapper json;
+    private final PrivateAlertService privateAlerts;
 
     public HouseholdSettingsMenu(SessionStore sessions, MenuViews views, MainMenuHandler main,
                                  HouseholdSettingsService settings, ManagerElectionService elections,
-                                 MemberRepository members, MessageService messages, ObjectMapper json) {
+                                 MemberRepository members, MessageService messages, ObjectMapper json,
+                                 PrivateAlertService privateAlerts) {
         this.sessions = sessions;
         this.views = views;
         this.main = main;
@@ -50,6 +53,7 @@ public class HouseholdSettingsMenu implements CallbackRouter.Handler, Interactio
         this.members = members;
         this.messages = messages;
         this.json = json;
+        this.privateAlerts = privateAlerts;
     }
 
     @Override public String kind() { return "g"; }
@@ -98,6 +102,13 @@ public class HouseholdSettingsMenu implements CallbackRouter.Handler, Interactio
             return sessions.advance(row, "review".equals(row.state()) ? "pick" : "show", row.payload(), false);
         }
         var current = settings.forHousehold(row.householdId());
+        if ("show".equals(row.state()) && "notifications".equals(draft.area()) && "privateAlerts".equals(action)) {
+            return sessions.advance(row, "privateAlerts", row.payload(), false);
+        }
+        if ("privateAlerts".equals(row.state()) && List.of("privateOn", "privateOff").contains(action)) {
+            return privateAlerts.changeEnabled(member, "privateOn".equals(action))
+                    ? sessions.advance(row, "privateAlerts", row.payload(), false) : null;
+        }
         boolean manager = current.managedBy(member);
         if ("notifications".equals(draft.area()) && "show".equals(row.state()) && "manager".equals(action)
                 && (manager || current.managerId() == null)) {
@@ -248,7 +259,16 @@ public class HouseholdSettingsMenu implements CallbackRouter.Handler, Interactio
         String manager = names.stream().filter(person -> person.getId().equals(policy.managerId()))
                 .map(Member::getDisplayName).findFirst().orElseGet(() -> messages.getMessage("settings.noManager"));
         String text = messages.getMessage("settings.manager", manager);
-        if ("pick".equals(row.state())) {
+        if ("privateAlerts".equals(row.state())) {
+            if (privateAlerts.started(member)) {
+                boolean enabled = privateAlerts.enabled(member);
+                text = messages.getMessage("settings.privateAlertsSummary", status(enabled));
+                options.add(new MenuViews.Button(enabled ? "settings.turnOff" : "settings.turnOn",
+                        enabled ? "privateOff" : "privateOn"));
+            } else {
+                text = messages.getMessage("settings.privateAlertsStart");
+            }
+        } else if ("pick".equals(row.state())) {
             var candidates = candidates(member, policy.managerId());
             text += "\n" + messages.getMessage("settings.pickManager");
             int end = Math.min(candidates.size(), (draft.page() + 1) * PAGE_SIZE);
@@ -290,6 +310,7 @@ public class HouseholdSettingsMenu implements CallbackRouter.Handler, Interactio
                     if (canEdit || policy.managerId() == null) {
                         options.add(new MenuViews.Button(canEdit ? "settings.transfer" : "settings.elect", "manager"));
                     }
+                    options.add(new MenuViews.Button("settings.privateAlerts", "privateAlerts"));
                 }
                 case "quiet" -> {
                     text += "\n" + messages.getMessage("settings.quietSummary", policy.quietFrom(), policy.quietTo());

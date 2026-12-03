@@ -372,6 +372,27 @@ class CleanMigrationStartupTest {
     }
 
     @Test
+    void urgentPreviewOnlyMentionsSelectedMembersAfterConfirmation() {
+        long chat = -250L;
+        var host = registration.registerMember(chat, "Calls", 601L, "Dana", null);
+        var target = registration.registerMember(chat, "Calls", 602L, "Ali", null, "only_target");
+        registration.registerMember(chat, "Calls", 603L, "Other", null, "excluded_user");
+        var telegram = new CapturedTelegram(chat);
+        menus.main(host, chat, "menu", telegram.output);
+        tap(telegram, host, 770, "calls");
+        tap(telegram, host, 771, "urgent");
+        tap(telegram, host, 772, "pick:" + Long.toString(target.getId(), 36));
+        tap(telegram, host, 773, "next");
+        assertThat(telegram.messages.getLast().getText()).contains("＠only_target").doesNotContain("@only_target", "excluded_user");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM social_event WHERE household_id = ?", Integer.class,
+                host.getHousehold().getId())).isZero();
+        tap(telegram, host, 774, "confirm");
+        assertThat(telegram.messages.getLast().getText()).contains("@only_target").doesNotContain("excluded_user");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM social_event WHERE household_id = ?", Integer.class,
+                host.getHousehold().getId())).isEqualTo(1);
+    }
+
+    @Test
     void gamesAndGuestsUseOwnedPromptsAndDifferentResponseOptions() {
         long chat = -244L;
         var host = registration.registerMember(chat, "Calls", 81L, "Dana", null);

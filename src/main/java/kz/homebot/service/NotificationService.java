@@ -59,6 +59,38 @@ public class NotificationService {
                 """, messageId == null ? "FAILED" : "SENT", sentAt, messageId, id);
     }
 
+    @Transactional
+    public Optional<String> privateUrgent(CallService.Event event, PrivateAlertService.Target target) {
+        long household = event.householdId();
+        lockHousehold(household);
+        var policy = settings.forHousehold(household);
+        if (!policy.urgentQuietOverride() && policy.quietAt(java.time.LocalTime.now(CookingEventService.ZONE))) {
+            return Optional.empty();
+        }
+        String key = Long.toString(event.id());
+        if (jdbc.queryForObject("""
+                SELECT count(*) FROM notification_delivery WHERE household_id = ? AND kind = 'URGENT'
+                AND event_key = ? AND recipient_key = ?
+                """, Integer.class, household, key, target.memberId()) > 0) {
+            return Optional.empty();
+        }
+        String id = UUID.randomUUID().toString().replace("-", "");
+        int inserted = jdbc.update("""
+                INSERT INTO notification_delivery(id, household_id, kind, event_key, recipient_key,
+                    recipient_member_id, state, attempts, created_at)
+                SELECT ?, ?, 'URGENT', ?, m.id, m.id, 'SENDING', 1, ? FROM social_event e
+                JOIN social_urgent_recipient r ON r.event_id = e.id
+                JOIN member m ON m.id = r.member_id AND m.household_id = e.household_id
+                JOIN member_private_opt_in o ON o.member_id = m.id AND o.enabled
+                JOIN private_bot_start b ON b.telegram_user_id = m.telegram_user_id AND b.private_chat_id = o.private_chat_id
+                WHERE e.id = ? AND e.household_id = ? AND e.event_type = 'URGENT' AND e.status = 'OPEN'
+                AND e.private_requested AND e.message_id IS NOT NULL AND e.expires_at > ?
+                AND m.id = ? AND b.private_chat_id = ?
+                """, id, household, key, UtcTimestamp.from(Instant.now()), event.id(), household,
+                UtcTimestamp.from(Instant.now()), target.memberId(), target.chat());
+        return inserted == 1 ? Optional.of(id) : Optional.empty();
+    }
+
     private void lockHousehold(long household) {
         jdbc.queryForObject("SELECT id FROM household WHERE id = ? FOR UPDATE", Long.class, household);
     }

@@ -6,11 +6,16 @@ import kz.homebot.service.CallService.CallType;
 import kz.homebot.service.CallService.Reply;
 import kz.homebot.service.DigestJob;
 import kz.homebot.service.MemberRegistrationService;
+import kz.homebot.service.HouseholdSettingsService;
+import kz.homebot.service.PrivateAlertService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.jdbc.core.JdbcTemplate;
+
+import java.time.LocalTime;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -26,6 +31,8 @@ class SocialCallTest {
     @Autowired CallService calls;
     @Autowired MemberRegistrationService registration;
     @Autowired JdbcTemplate jdbc;
+    @Autowired PrivateAlertService privateAlerts;
+    @Autowired HouseholdSettingsService settings;
 
     @Test
     void sourceAndAnnouncementAreUniqueAndResponsesReplaceEarlierChoice() {
@@ -58,5 +65,47 @@ class SocialCallTest {
         assertThat(calls.respond(second, chat, expired.token(), 13, Reply.YES).orElseThrow().status())
                 .isEqualTo(CallService.Status.EXPIRED);
         assertThat(calls.responses(expired)).isEmpty();
+    }
+
+    @Test
+    void urgentCallsRequireSelectedRecipientsAndPrivateOptInAndRespectRateLimits() {
+        long chat = -248L;
+        var manager = registration.registerMember(chat, "Home", 101L, "Dana", null);
+        var target = registration.registerMember(chat, "Home", 102L, "Ali", null, "ali_home");
+        var noBot = registration.registerMember(chat, "Home", 103L, "Anar", null);
+        var excluded = registration.registerMember(chat, "Home", 104L, "Guest", null, "not_selected");
+        var remote = registration.registerMember(-249L, "Other", 101L, "Dana", null);
+        var otherTarget = registration.registerMember(-249L, "Other", 102L, "Ali", null);
+        var selected = List.of(target.getId(), noBot.getId());
+
+        assertThat(privateAlerts.changeEnabled(noBot, true)).isFalse();
+        privateAlerts.recordStart(102L, 102L);
+        privateAlerts.recordStart(104L, 104L);
+        assertThat(privateAlerts.changeEnabled(target, true)).isTrue();
+        assertThat(privateAlerts.changeEnabled(excluded, true)).isTrue();
+
+        var call = calls.createUrgent(manager, selected, true, "urg-1").orElseThrow();
+        assertThat(calls.createUrgent(manager, selected, true, "urg-1")).contains(call);
+        assertThat(calls.createUrgent(manager, selected, false, "urg-2")).isEmpty();
+        assertThat(calls.createUrgent(remote, List.of(otherTarget.getId()), false, "urg-3")).isEmpty();
+        assertThat(calls.recipients(call)).extracting(CallService.Recipient::id).containsExactlyElementsOf(selected);
+        calls.announced(call.id(), 14);
+        assertThat(calls.respond(excluded, chat, call.token(), 14, Reply.ACK)).isEmpty();
+        assertThat(calls.respond(target, chat, call.token(), 14, Reply.ACK)).isPresent();
+
+        assertThat(privateAlerts.targets(call, LocalTime.of(23, 0))).isEmpty();
+        long household = manager.getHousehold().getId();
+        int version = settings.forHousehold(household).version();
+        assertThat(settings.changeSwitch(manager, version, HouseholdSettingsService.Switch.URGENT, true)).isTrue();
+        assertThat(privateAlerts.targets(call, LocalTime.of(23, 0))).containsExactly(
+                new PrivateAlertService.Target(target.getId(), target.getTelegramUserId()));
+        assertThat(privateAlerts.changeEnabled(target, false)).isTrue();
+        assertThat(privateAlerts.targets(call, LocalTime.of(12, 0))).isEmpty();
+
+        for (var initiator : List.of(target, noBot, excluded)) {
+            assertThat(calls.createUrgent(initiator, List.of(manager.getId()), false, "urg-" + initiator.getId())).isPresent();
+        }
+        var fifth = registration.registerMember(chat, "Home", 105L, "Fifth", null);
+        assertThat(calls.createUrgent(fifth, List.of(manager.getId()), false, "urg-daily-cap")).isEmpty();
     }
 }

@@ -4,14 +4,19 @@ import kz.homebot.bot.HomeTelegramBot;
 import kz.homebot.service.CookingEventService;
 import kz.homebot.service.CookingScheduleService;
 import kz.homebot.service.DigestJob;
+import kz.homebot.service.HouseholdSettingsService;
 import kz.homebot.service.MemberRegistrationService;
+import kz.homebot.service.NotificationService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
@@ -33,6 +38,51 @@ class CookingEventTest {
     @Autowired CookingScheduleService schedules;
     @Autowired MemberRegistrationService registration;
     @Autowired JdbcTemplate jdbc;
+    @Autowired NotificationService notifications;
+    @Autowired HouseholdSettingsService settings;
+    @Autowired PlatformTransactionManager transactions;
+
+    @Test
+    void eveningReminderUsesEffectiveCooksAndDurableOnceOnlyDelivery() {
+        var date = LocalDate.of(2026, 12, 7);
+        var now = date.atTime(18, 30);
+        var ali = registration.registerMember(-234L, "Cooking", 101L, "Ali", null);
+        var dana = registration.registerMember(-234L, "Cooking", 102L, "Dana", null);
+        var household = ali.getHousehold();
+        schedules.setSchedule(household, "mon Ali");
+        schedules.handOver(household, date, ali, "Dana");
+        assertThat(notifications.evening(household, now.minusMinutes(1))).isEmpty();
+        var reminder = notifications.evening(household, now).orElseThrow();
+        assertThat(reminder.cooks()).extracting(member -> member.getDisplayName()).containsExactly("Dana");
+        assertThat(notifications.evening(household, now.plusSeconds(1))).isEmpty();
+        notifications.finish(reminder.id(), 55);
+        var restarted = new NotificationService(jdbc, settings, schedules);
+        var afterRestart = new TransactionTemplate(transactions).execute(tx -> restarted.evening(household, now.plusSeconds(15)));
+        assertThat(afterRestart).isEmpty();
+        assertThat(jdbc.queryForObject("SELECT state FROM notification_delivery WHERE id = ?", String.class,
+                reminder.id())).isEqualTo("SENT");
+        assertThat(notifications.evening(household, now.plusMinutes(1))).isEmpty();
+
+        var readyDate = date.plusWeeks(1);
+        events.confirm(dana, readyDate, List.of(ali.getId()), null);
+        assertThat(notifications.evening(household, readyDate.atTime(18, 30))).isEmpty();
+
+        var quietDate = readyDate.plusWeeks(1);
+        assertThat(jdbc.update("UPDATE household_settings SET quiet_from = ?, quiet_to = ? WHERE household_id = ?",
+                LocalTime.of(18, 0), LocalTime.of(20, 0), household.getId())).isEqualTo(1);
+        var storedQuietFrom = jdbc.queryForObject("SELECT quiet_from FROM household_settings WHERE household_id = ?",
+                (row, number) -> row.getObject(1, LocalTime.class), household.getId());
+        assertThat(storedQuietFrom).isEqualTo(LocalTime.of(18, 0));
+        assertThat(settings.forHousehold(household.getId()).quietFrom()).isEqualTo(LocalTime.of(18, 0));
+        assertThat(notifications.evening(household, quietDate.atTime(18, 30))).isEmpty();
+        assertThat(jdbc.queryForObject("""
+                SELECT state FROM notification_delivery WHERE household_id = ? AND event_key = ?
+                """, String.class, household.getId(), quietDate.toString())).isEqualTo("SKIPPED");
+        assertThat(settings.updateEvening(dana, false, LocalTime.of(17, 15))).isFalse();
+        assertThat(settings.updateEvening(ali, false, LocalTime.of(17, 15))).isTrue();
+        assertThat(settings.forHousehold(household.getId()).eveningTime()).isEqualTo(LocalTime.of(17, 15));
+        assertThat(notifications.evening(household, quietDate.plusWeeks(1).atTime(17, 15))).isEmpty();
+    }
 
     @Test
     void onlyConfirmerOrManagerMayCorrectAndReplayingConfirmationKeepsOneAuditRow() {

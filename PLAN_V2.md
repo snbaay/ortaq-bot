@@ -36,6 +36,8 @@ V2-04-03: The ready button and `/dayyn` share a cook-selection draft. Focused te
 
 V2-04-04: Focused tests passed for manager and confirmer edits, denial for other members, reasons and before/after history, repeated confirmation, and extra occasions. The new manager table assigns the first member for new households. The pre-V2 H2 fixture still verifies unchanged ledger and cooking rows after migration. Manual: **pending**.
 
+V2-04-05: Focused H2 and job tests passed for the default 18:30 reminder, mentions of effective cooks, quiet hours, ready suppression, manager-only settings and duplicate/restart protection. Local reminder preferences use JDBC local-time values so host timezone history cannot shift the quiet window. Manual: **pending**.
+
 ## Blockers
 
 | Task | Evidence | Owner / next action |
@@ -84,7 +86,7 @@ Each task line specifies **scope/files**, **DB**, **test first**, **acceptance**
 - [x] **V2-04-02** Cooking event model. Scope: event/cook/correction entities, repos, service, tests. DB: `cooking_event`, `cooking_event_cook`, `cooking_correction`, unique household/date/occasion. Test first: snapshot scheduled after swap, multiple actual cooks, duplicate date, correction audit. Acceptance: confirmer is separate from cook list; no automatic credit. Manual: inspect dev DB rows after test flow. Commit: `feat: record actual cooking events`. Depends: V2-04-01, V2-00-02.
 - [x] **V2-04-03** Ready flow and legacy `/dayyn`. Scope: `CookingHandler`, callbacks, tests. DB: event tables. Test first: clicker not selected, helper selected, empty selection, duplicate click, no schedule, command path. Acceptance: ready event once, group message lists actual cooks and offers `Асқа кел!`. Manual: ready by noncook, choose two cooks, repeat tap. Commit: `feat: confirm who cooked food`. Depends: V2-04-02.
 - [x] **V2-04-04** Cooking correction and history. Scope: event service/menus/tests. DB: correction audit table. Test first: nonowner denial, manager edit, historical snapshot remains, duplicate correction. Acceptance: authorized explicit correction changes actual list with reason and history shows it. Manual: correct dev event, inspect history. Commit: `feat: correct and browse cooking history`. Depends: V2-04-03.
-- [ ] **V2-04-05** Evening cook reminder. Scope: `NotificationService`, `DigestJob`, settings, tests. DB: `notification_delivery` durable unique key and `household_settings` reminder fields. Test first: 18:30 due, ready suppression, restart, quiet hours, duplicate job. Acceptance: only today's effective cooks notified once; no reminder after ready. Manual: temporarily set dev reminder near current time and observe once. Commit: `feat: remind today's cooks once`. Depends: V2-04-03.
+- [x] **V2-04-05** Evening cook reminder. Scope: `NotificationService`, `DigestJob`, settings, tests. DB: `notification_delivery` durable unique key and `household_settings` reminder fields. Test first: 18:30 due, ready suppression, restart, quiet hours, duplicate job. Acceptance: only today's effective cooks notified once; no reminder after ready. Manual: temporarily set dev reminder near current time and observe once. Commit: `feat: remind today's cooks once`. Depends: V2-04-03.
 
 ### V2-05 — Quick calls
 

@@ -38,6 +38,8 @@ V2-04-04: Focused tests passed for manager and confirmer edits, denial for other
 
 V2-04-05: Focused H2 and job tests passed for the default 18:30 reminder, mentions of effective cooks, quiet hours, ready suppression, manager-only settings and duplicate/restart protection. Local reminder preferences use JDBC local-time values so host timezone history cannot shift the quiet window. Manual: **pending**.
 
+V2-05-01: Focused tests passed for the durable call and response engine, duplicate creation and delivery, changing a response, group and message isolation, closing and expiry. Manual: **pending**.
+
 ## Blockers
 
 | Task | Evidence | Owner / next action |
@@ -90,7 +92,7 @@ Each task line specifies **scope/files**, **DB**, **test first**, **acceptance**
 
 ### V2-05 — Quick calls
 
-- [ ] **V2-05-01** Shared social event and response engine. Scope: call service/entities/repos/callbacks/tests. DB: `social_event`, `social_response`, unique response and source update. Test first: repeat/change response, expiry, close, wrong household, double creation. Acceptance: one announcement/event, one mutable response per member. Manual: two users respond and change choice. Commit: `feat: persist group calls and replies`. Depends: V2-02-04.
+- [x] **V2-05-01** Shared social event and response engine. Scope: call service/entities/repos/callbacks/tests. DB: `social_event`, `social_response`, unique response and source update. Test first: repeat/change response, expiry, close, wrong household, double creation. Acceptance: one announcement/event, one mutable response per member. Manual: two users respond and change choice. Commit: `feat: persist group calls and replies`. Depends: V2-02-04.
 - [ ] **V2-05-02** Tea and food invitations. Scope: call menus/localization/tests. DB: social event/response rows. Test first: all response options, food save-some choice, ready-event call link. Acceptance: exact spec buttons, concise group summary. Manual: send tea and food invitations with two users. Commit: `feat: invite roommates for tea and food`. Depends: V2-05-01, V2-04-03.
 - [ ] **V2-05-03** Store request. Scope: call and shopping handlers/services/tests. DB: social event link to existing shopping items if useful, no expense. Test first: add need via reply, close rejection, `/tizim` remains active. Acceptance: store call reuses to-buy list and never posts financial entry. Manual: announce, add need, close, try stale button. Commit: `feat: coordinate store runs`. Depends: V2-05-01, V2-03-06.
 - [ ] **V2-05-04** Play and guests. Scope: call menus, custom reply prompts, tests. DB: event choice/note/arrival. Test first: FIFA/movie/walk/custom, invalid custom, guest approximate time, acknowledge. Acceptance: join/decline and guest acknowledgment work; discussion returns to ordinary group chat. Manual: create both types and respond. Commit: `feat: organize play and guest calls`. Depends: V2-05-01.

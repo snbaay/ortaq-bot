@@ -6,9 +6,11 @@ import org.slf4j.LoggerFactory;
 import org.telegram.telegrambots.meta.api.methods.AnswerCallbackQuery;
 import org.telegram.telegrambots.meta.api.methods.send.SendMessage;
 import org.telegram.telegrambots.meta.api.methods.send.SendPhoto;
+import org.telegram.telegrambots.meta.api.methods.updatingmessages.EditMessageText;
 import org.telegram.telegrambots.meta.api.objects.InputFile;
 import org.telegram.telegrambots.meta.api.objects.message.Message;
 import org.telegram.telegrambots.meta.api.objects.replykeyboard.ReplyKeyboard;
+import org.telegram.telegrambots.meta.api.objects.replykeyboard.InlineKeyboardMarkup;
 import org.telegram.telegrambots.meta.exceptions.TelegramApiException;
 import org.telegram.telegrambots.meta.generics.TelegramClient;
 
@@ -51,6 +53,15 @@ public class TelegramOutput {
         } catch (TelegramApiException e) {
             log.warn("Could not send message to {}: {}", chatId, e.getClass().getSimpleName());
             return null;
+        }
+    }
+
+    public void edit(long chatId, int messageId, String text, InlineKeyboardMarkup keyboard) {
+        try {
+            client.execute(EditMessageText.builder().chatId(chatId).messageId(messageId).text(text)
+                    .replyMarkup(keyboard).build());
+        } catch (TelegramApiException failure) {
+            log.debug("Could not update message in {}: {}", chatId, failure.getClass().getSimpleName());
         }
     }
 }

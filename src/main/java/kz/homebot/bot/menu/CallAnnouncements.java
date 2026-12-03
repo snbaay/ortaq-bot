@@ -48,6 +48,15 @@ public class CallAnnouncements implements CallbackRouter.Handler {
             storeNeeds.fromAnnouncement(call, data[0], messageId, "need".equals(data[1]));
             return;
         }
+        if ("discuss".equals(data[1])) {
+            boolean open = calls.withOpenCall(call.member(), chat, data[0], messageId, CallType.GUESTS,
+                    event -> event).isPresent();
+            call.answer().send(open ? null : messages.getMessage("call.ended"));
+            if (open) {
+                call.output().send(chat, messages.getMessage("call.discussPrompt"), null);
+            }
+            return;
+        }
         Optional<Event> updated;
         if ("close".equals(data[1])) {
             updated = calls.close(call.member(), chat, data[0], messageId);
@@ -89,6 +98,9 @@ public class CallAnnouncements implements CallbackRouter.Handler {
     private String text(Event event) {
         String key = "call." + event.type().name().toLowerCase(Locale.ROOT);
         String header = messages.getMessage(key, event.initiator(), event.choice(), event.note());
+        if (event.note() != null) {
+            header += "\n" + messages.getMessage("call.note", event.note());
+        }
         var counts = calls.responses(event);
         String summary = event.type().replies().stream().filter(counts::containsKey)
                 .map(choice -> messages.getMessage("call.count", replyLabel(event.type(), choice), counts.get(choice)))
@@ -106,6 +118,9 @@ public class CallAnnouncements implements CallbackRouter.Handler {
             }
             for (Reply reply : event.type().replies()) {
                 buttons.add(button(event, replyLabel(event.type(), reply), reply.name().toLowerCase(Locale.ROOT)));
+            }
+            if (event.type() == CallType.GUESTS) {
+                buttons.add(button(event, messages.getMessage("call.discuss"), "discuss"));
             }
             buttons.add(button(event, messages.getMessage("call.close"), "close"));
         }

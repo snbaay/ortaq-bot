@@ -372,6 +372,49 @@ class CleanMigrationStartupTest {
     }
 
     @Test
+    void gamesAndGuestsUseOwnedPromptsAndDifferentResponseOptions() {
+        long chat = -244L;
+        var host = registration.registerMember(chat, "Calls", 81L, "Dana", null);
+        var guest = registration.registerMember(chat, "Calls", 82L, "Ali", null);
+        var telegram = new CapturedTelegram(chat);
+        menus.main(host, chat, "menu", telegram.output);
+        tap(telegram, host, 750, "calls");
+        tap(telegram, host, 751, "play");
+        assertThat(telegram.messages.getLast().getReplyMarkup().getKeyboard().stream().flatMap(List::stream)
+                .map(button -> button.getText())).contains("🎮 FIFA", "🎬 Кино", "🚶 Серуен", "✍️ Басқа");
+        tap(telegram, host, 752, "customPlay");
+        var entry = new Message();
+        entry.setChat(telegram.chat);
+        entry.setFrom(new User(81L, "Dana", false));
+        entry.setReplyToMessage(telegram.messages.getLast());
+        entry.setText(" ");
+        promptReplies.route(entry, telegram.output);
+        assertThat(telegram.messages.getLast().getText()).contains("мысалы");
+        entry.setText("Шахмат");
+        promptReplies.route(entry, telegram.output);
+        tap(telegram, host, 753, "confirm");
+        assertThat(telegram.messages.getLast().getText()).contains("Шахмат");
+        assertThat(telegram.messages.getLast().getReplyMarkup().getKeyboard().stream().flatMap(List::stream)
+                .map(button -> button.getText())).contains("🙋 Қосыламын", "🙅 Бұл жолы жоқ");
+        tap(telegram, guest, 754, "yes");
+
+        menus.main(host, chat, "menu", telegram.output);
+        tap(telegram, host, 755, "calls");
+        tap(telegram, host, 756, "guests");
+        tap(telegram, host, 757, "hour");
+        tap(telegram, host, 758, "confirm");
+        var announcement = telegram.messages.getLast();
+        assertThat(announcement.getText()).contains("қонақ келеді", "1 сағатта");
+        tap(telegram, guest, 759, "ack");
+        tap(telegram, announcement, guest, 760, "discuss");
+        assertThat(telegram.messages.getLast().getText()).contains("топта");
+        assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM social_response r JOIN social_event e ON e.id = r.event_id
+                WHERE e.household_id = ? AND e.event_type = 'GUESTS'
+                """, Integer.class, host.getHousehold().getId())).isEqualTo(1);
+    }
+
+    @Test
     void aStoreCallUsesTheOpenShoppingListAndRejectsAReplyAfterClosing() {
         long chat = -242L;
         var shopper = registration.registerMember(chat, "Store", 81L, "Dana", null);

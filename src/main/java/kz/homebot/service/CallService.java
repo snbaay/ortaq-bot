@@ -30,7 +30,8 @@ public class CallService {
             rs.getString("initiator_name"), CallType.valueOf(rs.getString("event_type")), Status.valueOf(rs.getString("status")),
             rs.getString("choice"), rs.getString("note"),
             UtcTimestamp.instant(rs.getObject("arrival_at", LocalDateTime.class)),
-            rs.getObject("message_id", Integer.class), UtcTimestamp.instant(rs.getObject("expires_at", LocalDateTime.class)));
+            rs.getObject("message_id", Integer.class), UtcTimestamp.instant(rs.getObject("expires_at", LocalDateTime.class)),
+            rs.getObject("cooking_event_id", Long.class));
 
     private final JdbcTemplate jdbc;
 
@@ -40,12 +41,30 @@ public class CallService {
 
     @Transactional
     public Optional<Event> create(Member member, CallType type, String choice, String note, Instant arrival, String source) {
+        return create(member, type, choice, note, arrival, null, source);
+    }
+
+    @Transactional
+    public Optional<Event> create(Member member, CallType type, String choice, String note, Instant arrival,
+                                  Long cooking, String source) {
         long household = requireMember(member);
         jdbc.queryForObject("SELECT id FROM household WHERE id = ? FOR UPDATE", Long.class, household);
         var existing = jdbc.query(SELECT + " WHERE e.household_id = ? AND e.initiator_member_id = ? AND e.source_update_id = ?",
                 ROW, household, member.getId(), source).stream().findFirst();
         if (existing.isPresent()) {
             return existing;
+        }
+        if (cooking != null) {
+            if (type != CallType.MEAL || jdbc.queryForObject("""
+                    SELECT count(*) FROM cooking_event WHERE id = ? AND household_id = ?
+                    """, Integer.class, cooking, household) != 1) {
+                throw new IllegalArgumentException("Unknown cooking event");
+            }
+            var linked = jdbc.query(SELECT + " WHERE e.household_id = ? AND e.cooking_event_id = ?",
+                    ROW, household, cooking).stream().findFirst();
+            if (linked.isPresent()) {
+                return linked;
+            }
         }
         Instant now = Instant.now();
         int recent = jdbc.queryForObject("""
@@ -59,8 +78,8 @@ public class CallService {
         jdbc.update(connection -> {
             var statement = connection.prepareStatement("""
                     INSERT INTO social_event(household_id, initiator_member_id, event_type, status, choice, note,
-                        arrival_at, token, created_at, expires_at, source_update_id, next_announcement_at)
-                    VALUES (?, ?, ?, 'OPEN', ?, ?, ?, ?, ?, ?, ?, ?)
+                        arrival_at, token, created_at, expires_at, source_update_id, next_announcement_at, cooking_event_id)
+                    VALUES (?, ?, ?, 'OPEN', ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """, new String[]{"id"});
             statement.setLong(1, household);
             statement.setLong(2, member.getId());
@@ -73,6 +92,7 @@ public class CallService {
             statement.setObject(9, UtcTimestamp.from(now.plus(type.lifetime)));
             statement.setString(10, source);
             statement.setObject(11, UtcTimestamp.from(now));
+            statement.setObject(12, cooking);
             return statement;
         }, key);
         return byId(Objects.requireNonNull(key.getKey()).longValue());
@@ -206,5 +226,5 @@ public class CallService {
 
     public record Event(long id, String token, long householdId, long chat, long initiatorId, String initiator,
                         CallType type, Status status, String choice, String note, Instant arrivalAt,
-                        Integer messageId, Instant expiresAt) {}
+                        Integer messageId, Instant expiresAt, Long cookingEventId) {}
 }

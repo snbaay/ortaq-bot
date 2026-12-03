@@ -371,6 +371,38 @@ class CleanMigrationStartupTest {
                 Integer.class, sender.getHousehold().getId());
     }
 
+    @Test
+    void quickInvitationsPreviewAndReadyMealLinksToTheExistingCookingEvent() {
+        long chat = -240L;
+        var host = registration.registerMember(chat, "Calls", 81L, "Dana", null);
+        var guest = registration.registerMember(chat, "Calls", 82L, "Ali", null);
+        var telegram = new CapturedTelegram(chat);
+        menus.main(host, chat, "menu", telegram.output);
+        tap(telegram, host, 730, "calls");
+        tap(telegram, host, 731, "tea");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM social_event WHERE household_id = ?", Integer.class,
+                host.getHousehold().getId())).isZero();
+        tap(telegram, host, 732, "confirm");
+        assertThat(telegram.messages.getLast().getText()).contains("Dana", "шайға");
+        assertThat(telegram.messages.getLast().getReplyMarkup().getKeyboard().stream().flatMap(List::stream)
+                .map(button -> button.getText())).containsExactly("🙋 Келемін", "⏱ 5 минутта", "🙅 Келмеймін", "✅ Жабу");
+        tap(telegram, guest, 733, "soon");
+        verify(telegram.output).edit(eq(chat), anyInt(), contains("5 минутта"), any());
+
+        var event = cookingEvents.confirm(host, LocalDate.now(CookingEventService.ZONE), List.of(host.getId()), null);
+        var source = new CommandContext.CommandSource("test_bot", 734, host, telegram.output);
+        cooking.handle(new CommandContext(chat, "group", new Sender(81L, "Dana", null), "dayyn", "", List.of(),
+                null, "/dayyn", source));
+        tap(telegram, guest, 735, "meal");
+        Message preview = telegram.messages.getLast();
+        tap(telegram, guest, 736, "confirm");
+        assertThat(telegram.messages.getLast().getReplyMarkup().getKeyboard().stream().flatMap(List::stream)
+                .map(button -> button.getText())).contains("🍲 Маған қалдырыңдар");
+        tap(telegram, preview, guest, 737, "confirm");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM social_event WHERE cooking_event_id = ?", Integer.class,
+                event.id())).isEqualTo(1);
+    }
+
     private void tap(CapturedTelegram telegram, Member sender, int updateId, String action) {
         tap(telegram, telegram.messages.getLast(), sender, updateId, action);
     }

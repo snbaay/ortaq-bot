@@ -31,17 +31,19 @@ public class CookingMenu implements CallbackRouter.Handler, InteractionReplyRout
     private final SessionStore sessions;
     private final MenuViews views;
     private final MainMenuHandler main;
+    private final CallMenu calls;
     private final CookingEventService events;
     private final MemberRepository members;
     private final AllowedChats allowedChats;
     private final MessageService messages;
     private final ObjectMapper json;
 
-    public CookingMenu(SessionStore sessions, MenuViews views, MainMenuHandler main, CookingEventService events,
+    public CookingMenu(SessionStore sessions, MenuViews views, MainMenuHandler main, CallMenu calls, CookingEventService events,
                        MemberRepository members, AllowedChats allowedChats, MessageService messages, ObjectMapper json) {
         this.sessions = sessions;
         this.views = views;
         this.main = main;
+        this.calls = calls;
         this.events = events;
         this.members = members;
         this.allowedChats = allowedChats;
@@ -110,7 +112,7 @@ public class CookingMenu implements CallbackRouter.Handler, InteractionReplyRout
         call.answer().send(null);
         var next = row.get();
         if (next.state().startsWith("event:")) {
-            main.submenu(call, "calls", messages.getMessage("menu.meal"));
+            calls.openMeal(call, Long.parseLong(next.state().substring(6)));
         } else if ("home".equals(next.state())) {
             views.main(call.member(), next.chatId(), messages.getMessage("menu.title"), call.output());
         } else if ("closed".equals(next.state())) {

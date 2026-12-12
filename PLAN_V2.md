@@ -72,11 +72,19 @@ V2-07-03 (2026-12-12): Focused tests passed for optional event mappings, missing
 
 V2-08-02 (2026-12-12): A message without an original ID reached the callback handler before the fix. Focused tests now pass for early denial, forwarding, concurrent deduplication and restart persistence alongside prompt and media isolation. Manual: **pending** in two dev groups.
 
+### Batch 2026-12-12
+
+**Checkpoint: 40/42 tasks complete.** This batch completed V2-06-02–06, V2-07-01–03, and V2-08-01–02. The full Maven suite passed with 183 tests across 49 suites, zero failures or errors, and one opt-in staging test skipped. Migrations V16 and V17 passed on clean and restored populated H2 fixtures. The 12 reference-based stickers passed the local WebP verification.
+
+V2-08-03 and V2-08-04 remain open. Manual Telegram rows remain pending. The sticker pack must be uploaded and verified with dev-bot file IDs. The current PostgreSQL staging rehearsal and production cutover review remain pending.
+
 ## Blockers
 
 | Task | Evidence | Owner / next action |
 | --- | --- | --- |
-| V2-08-03 | A separate development bot/group now exists; the full V2 Telegram matrix has not been run. | Human runs the future V2 flows with private credentials; record results only after testing. |
+| V2-07-03 | The local exports and optional sender passed automated checks. Pack upload, bot-specific IDs and a live dev send are pending. | Owner reviews the contact sheet and uploads with @Stickers, configures the separate dev bot and records the send result. |
+| V2-08-03 | The full development Telegram matrix remains pending. | Owner uses the separate dev bot and test groups and records the sanitized results in the test matrix. |
+| V2-08-04 | Release preparation depends on V2-08-03, the current staging rehearsal and cutover review. | Owner approves the staged rehearsal and later approves any production cutover separately. |
 
 ## Task notation
 

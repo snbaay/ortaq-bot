@@ -11,6 +11,8 @@ import kz.homebot.bot.interaction.InteractionReplyRouter;
 import kz.homebot.bot.menu.MenuViews;
 import kz.homebot.domain.Member;
 import kz.homebot.service.DigestJob;
+import kz.homebot.service.BalanceService;
+import kz.homebot.service.MonthlyReportService;
 import kz.homebot.service.HouseholdSettingsService;
 import kz.homebot.service.NotificationService;
 import kz.homebot.service.CookingScheduleService;
@@ -40,6 +42,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.ZoneId;
+import java.time.YearMonth;
 import java.util.Locale;
 import java.util.ArrayList;
 import java.util.List;
@@ -66,6 +69,8 @@ class CleanMigrationStartupTest {
     @Autowired PurchaseService purchases;
     @Autowired ShoppingService shopping;
     @Autowired ExpenseService expenses;
+    @Autowired BalanceService ledgerBalances;
+    @Autowired MonthlyReportService ledgerReports;
     @Autowired RepaymentRequestService repayments;
     @Autowired RepaymentHandler repaymentCommand;
     @Autowired MenuViews menus;
@@ -115,6 +120,48 @@ class CleanMigrationStartupTest {
         var nextNight = restarted.night(household, night.plusDays(1)).orElseThrow();
         routineNotifications.finish(nextNight, 78);
         assertThat(restarted.night(household, night.plusDays(1))).isEmpty();
+    }
+
+    @Test
+    void undoingV2PurchasesAndRepaymentsRestoresTheHistoricalBalanceReportAndHistory() {
+        long chat = -962L;
+        var ali = registration.registerMember(chat, "Ledger", 962L, "Ali", null);
+        var dana = registration.registerMember(chat, "Ledger", 963L, "Dana", null);
+        var household = ali.getHousehold();
+        var oldExpense = expenses.addExpense(household, ali, new BigDecimal("22.00"), "Historical groceries").expense();
+        var oldSettlement = expenses.recordRepayment(household, dana, ali, new BigDecimal("4.00"), "Historical repayment");
+        var date = YearMonth.from(oldExpense.getCreatedAt());
+        var originalBalances = ledgerBalances.getBalances(household);
+        assertThat(ledgerReports.report(household, date).total()).isEqualByComparingTo("22.00");
+
+        var draft = PurchaseDraft.EMPTY.input("milk", "сүт", null).price(new BigDecimal("25.01"));
+        var receipt = purchases.confirm(ali, "962" + "a".repeat(29), draft);
+        assertThat(purchases.confirm(ali, "962" + "a".repeat(29), draft)).isEqualTo(receipt);
+        assertThat(purchases.confirm(ali, "962" + "b".repeat(29), draft.sharing(true, null)).expenseId()).isNull();
+        var due = repayments.submit(dana, ali.getId(), new BigDecimal("9.50"), "ledger-regression:1");
+        repayments.delivered(due.id(), false, 961);
+        var paid = repayments.decide(ali, chat, due.token(), 961, Decision.ACCEPT).orElseThrow();
+        assertThat(repayments.decide(ali, chat, due.token(), 961, Decision.ACCEPT).orElseThrow().expenseId())
+                .isEqualTo(paid.expenseId());
+        assertThat(ledgerReports.report(household, date).total()).isEqualByComparingTo("47.01");
+        assertThat(expenses.getHistory(household)).extracting(expense -> expense.getId())
+                .containsExactlyInAnyOrder(oldExpense.getId(), oldSettlement.getId(), receipt.expenseId(), paid.expenseId());
+        assertThat(ledgerBalances.getBalances(household).values().stream().reduce(BigDecimal.ZERO, BigDecimal::add)).isZero();
+        assertThat(jdbc.queryForList("""
+                SELECT e.id FROM expense e LEFT JOIN expense_share s ON s.expense_id = e.id
+                WHERE e.household_id = ? AND NOT e.deleted GROUP BY e.id, e.amount
+                HAVING COALESCE(SUM(s.share_amount), 0) <> e.amount
+                """, Long.class, household.getId())).isEmpty();
+
+        var undo = repayments.correct(dana, paid.id(), "Wrong transfer", "ledger-regression:2").orElseThrow();
+        repayments.delivered(undo.id(), false, 962);
+        assertThat(repayments.decide(ali, chat, undo.token(), 962, Decision.ACCEPT).orElseThrow().status())
+                .isEqualTo("CONFIRMED");
+        assertThat(purchases.voidReceipt(ali, receipt.id())).isTrue();
+        assertThat(ledgerBalances.getBalances(household)).isEqualTo(originalBalances);
+        assertThat(ledgerReports.report(household, date).total()).isEqualByComparingTo("22.00");
+        assertThat(expenses.getHistory(household)).extracting(expense -> expense.getId())
+                .containsExactlyInAnyOrder(oldExpense.getId(), oldSettlement.getId());
     }
 
     @Test

@@ -53,18 +53,27 @@ class MigrationIntegrationTest {
 
         Map<String, List<Long>> allIds = legacyIds(legacyJdbc);
         List<String> balances = balances(legacyJdbc);
-        var flyway = flyway(legacyDataSource);
+        var history = ledgerHistory(legacyJdbc);
+        var report = ledgerReport(legacyJdbc);
+        String snapshot = tempDir.resolve("legacy.sql").toString().replace("'", "''");
+        legacyJdbc.execute("SCRIPT TO '" + snapshot + "'");
+        var restored = newDataSource();
+        var restoredJdbc = new JdbcTemplate(restored);
+        restoredJdbc.execute("RUNSCRIPT FROM '" + snapshot + "'");
+        var flyway = flyway(restored);
         new LegacySchemaMigrationStrategy().migrate(flyway);
         new LegacySchemaMigrationStrategy().migrate(flyway);
 
-        assertThat(legacyJdbc.queryForObject("SELECT \"version\" FROM \"flyway_schema_history\" WHERE \"version\" = '1' AND \"success\" = TRUE", String.class)).isEqualTo("1");
-        assertThat(legacyJdbc.queryForObject("SELECT count(*) FROM \"flyway_schema_history\" WHERE \"version\" = '1'", Integer.class)).isEqualTo(1);
-        assertThat(legacyIds(legacyJdbc)).isEqualTo(allIds);
-        assertThat(legacyJdbc.queryForObject("SELECT sum(amount) FROM expense", java.math.BigDecimal.class)).isEqualByComparingTo("120.00");
-        assertThat(legacyJdbc.queryForObject("SELECT sum(share_amount) FROM expense_share", java.math.BigDecimal.class)).isEqualByComparingTo("120.00");
-        assertThat(balances(legacyJdbc)).isEqualTo(balances);
-        assertThat(legacyJdbc.queryForObject("SELECT count(*) FROM cooking_schedule WHERE id = 41", Integer.class)).isEqualTo(1);
-        assertThat(legacyJdbc.queryForObject("SELECT count(*) FROM cooking_swap WHERE id = 42", Integer.class)).isEqualTo(1);
+        assertThat(restoredJdbc.queryForObject("SELECT \"version\" FROM \"flyway_schema_history\" WHERE \"version\" = '1' AND \"success\" = TRUE", String.class)).isEqualTo("1");
+        assertThat(restoredJdbc.queryForObject("SELECT count(*) FROM \"flyway_schema_history\" WHERE \"version\" = '1'", Integer.class)).isEqualTo(1);
+        assertThat(legacyIds(restoredJdbc)).isEqualTo(allIds);
+        assertThat(restoredJdbc.queryForObject("SELECT sum(amount) FROM expense", java.math.BigDecimal.class)).isEqualByComparingTo("120.00");
+        assertThat(restoredJdbc.queryForObject("SELECT sum(share_amount) FROM expense_share", java.math.BigDecimal.class)).isEqualByComparingTo("120.00");
+        assertThat(balances(restoredJdbc)).isEqualTo(balances);
+        assertThat(ledgerHistory(restoredJdbc)).isEqualTo(history);
+        assertThat(ledgerReport(restoredJdbc)).isEqualTo(report);
+        assertThat(restoredJdbc.queryForObject("SELECT count(*) FROM cooking_schedule WHERE id = 41", Integer.class)).isEqualTo(1);
+        assertThat(restoredJdbc.queryForObject("SELECT count(*) FROM cooking_swap WHERE id = 42", Integer.class)).isEqualTo(1);
     }
 
     @Test
@@ -106,6 +115,24 @@ class MigrationIntegrationTest {
         assertThatThrownBy(broken::migrate).isInstanceOf(Exception.class);
         assertThat(jdbc.queryForObject("SELECT amount FROM expense WHERE id = 1", java.math.BigDecimal.class)).isEqualByComparingTo("42.00");
         assertThat(jdbc.queryForObject("SELECT count(*) FROM \"flyway_schema_history\" WHERE \"version\" = '9999' AND \"success\" = TRUE", Integer.class)).isZero();
+    }
+
+    private static List<Map<String, Object>> ledgerHistory(JdbcTemplate jdbc) {
+        return jdbc.queryForList("""
+                SELECT e.id, e.household_id, e.payer_id, e.amount, e.description, e.created_at, e.deleted,
+                       e.settlement, s.id AS share_id, s.member_id, s.share_amount
+                FROM expense e JOIN expense_share s ON s.expense_id = e.id ORDER BY e.id, s.id
+                """);
+    }
+
+    private static List<Map<String, Object>> ledgerReport(JdbcTemplate jdbc) {
+        return jdbc.queryForList("""
+                SELECT household_id, EXTRACT(YEAR FROM created_at) AS report_year,
+                       EXTRACT(MONTH FROM created_at) AS report_month, SUM(amount) AS total
+                FROM expense WHERE NOT deleted AND NOT settlement
+                GROUP BY household_id, EXTRACT(YEAR FROM created_at), EXTRACT(MONTH FROM created_at)
+                ORDER BY household_id, report_year, report_month
+                """);
     }
 
     private static List<String> balances(JdbcTemplate jdbc) {

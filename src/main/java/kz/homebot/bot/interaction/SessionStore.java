@@ -5,7 +5,7 @@ import kz.homebot.domain.Member;
 import kz.homebot.repository.UtcTimestamp;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
-import org.springframework.stereotype.Repository;
+import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
@@ -18,7 +18,7 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BiFunction;
 import java.util.function.Function;
 
-@Repository
+@Component
 public class SessionStore {
     private static final Duration SESSION_LIFETIME = Duration.ofMinutes(30);
     private static final Duration PROMPT_LIFETIME = Duration.ofMinutes(10);

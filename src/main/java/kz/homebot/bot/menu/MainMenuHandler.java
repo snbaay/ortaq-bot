@@ -25,7 +25,7 @@ public class MainMenuHandler implements CallbackRouter.Handler {
             "settings", List.of("notifications", "quiet", "evening", "night", "help"));
     private static final Map<String, String> COMMANDS = Map.of(
             "schedule", "kezek", "balance", "balans", "debts", "qaryz",
-            "history", "tarih", "report", "esep", "deadlines", "merzim");
+            "history", "tarih");
 
     private final SessionStore sessions;
     private final MenuViews views;

@@ -22,6 +22,7 @@ import org.telegram.telegrambots.meta.api.objects.replykeyboard.ReplyKeyboard;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.math.BigDecimal;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -46,6 +47,62 @@ class HouseholdListCommandReliabilityTest {
     @Autowired MenuViews views;
     @Autowired CallbackRouter callbacks;
     @Autowired InteractionReplyRouter replies;
+    @Autowired DeadlineService deadlines;
+    @Autowired ExpenseService ledger;
+    @Autowired PurchaseService purchases;
+    @Autowired ReportHandler reportCommand;
+
+    @Test
+    void helperMenusUseCommandValidationAndLedgerTotals() {
+        long chat = -947L;
+        var ali = registration.registerMember(chat, "Home", 947L, "Ali", null);
+        var dana = registration.registerMember(chat, "Home", 948L, "Dana", null);
+        var household = ali.getHousehold();
+        var home = new MenuOutput(chat);
+        home.updates = 94700;
+        views.main(ali, chat, "Menu", home);
+        click(ali, home, ":other");
+        click(ali, home, ":deadlines");
+        assertThat(home.text).contains("Төлем мерзімі жоқ");
+        click(ali, home, ":add");
+        reply(ali, home, "32 - Invalid");
+        assertThat(home.text).contains("1–31");
+        assertThat(deadlines.upcoming(household, java.time.LocalDate.now())).isEmpty();
+        views.main(ali, chat, "Menu", home);
+        click(ali, home, ":other");
+        click(ali, home, ":deadlines");
+        click(ali, home, ":add");
+        reply(ali, home, "31 - Internet");
+        assertThat(home.text).contains("Internet");
+        var deadline = deadlines.upcoming(household, java.time.LocalDate.now()).getFirst();
+        click(ali, home, ":del:" + Long.toString(deadline.getId(), 36));
+        click(ali, home, ":confirm");
+        assertThat(deadlines.upcoming(household, java.time.LocalDate.now())).isEmpty();
+
+        views.main(ali, chat, "Menu", home);
+        click(ali, home, ":other");
+        click(ali, home, ":random");
+        click(ali, home, ":tandau");
+        reply(ali, home, "tea");
+        assertThat(home.text).contains("2–10");
+        views.main(ali, chat, "Menu", home);
+        click(ali, home, ":other");
+        click(ali, home, ":random");
+        click(ali, home, ":kim");
+        assertThat(home.text).containsAnyOf("Ali", "Dana");
+
+        var shared = PurchaseDraft.EMPTY.input(null, "Shared tea", null).price(new BigDecimal("52.00"));
+        purchases.confirm(ali, "947" + "a".repeat(29), shared);
+        purchases.confirm(ali, "947" + "b".repeat(29), shared.sharing(true, null));
+        ledger.addExpense(household, ali, new BigDecimal("10.00"), "Historic expense");
+        ledger.recordRepayment(household, dana, ali, new BigDecimal("5.00"), "Repayment");
+        List<String> report = new ArrayList<>();
+        reportCommand.handle(command(chat, ali.getTelegramUserId(), "Ali", "esep", "", report));
+        views.main(ali, chat, "Menu", home);
+        click(ali, home, ":finance");
+        click(ali, home, ":report");
+        assertThat(home.text).isEqualTo(report.getFirst()).contains("62", "Historic expense").doesNotContain("Repayment");
+    }
 
     @Test
     void householdMenusPageListsAndKeepWritesScoped() {

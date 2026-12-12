@@ -55,6 +55,51 @@ class HouseholdListCommandReliabilityTest {
     @Autowired PurchaseService purchases;
     @Autowired ReportHandler reportCommand;
     @Autowired PresenceService presence;
+    @Autowired DinnerPollService dinner;
+    @Autowired HouseholdSettingsService settings;
+
+    @Test
+    void dinnerPollIsUniqueAndVotesChangeOnlyInTheOriginalHouseholdBeforeDinner() throws Exception {
+        long chat = -953L;
+        var ali = registration.registerMember(chat, "Home", 953L, "Ali", null);
+        var dana = registration.registerMember(chat, "Home", 954L, "Dana", null);
+        var outsider = registration.registerMember(-954L, "Other", 954L, "Dana", null);
+        var preferences = settings.forHousehold(ali.getHousehold().getId());
+        assertThat(settings.changeTime(ali, preferences.version(), HouseholdSettingsService.TimeSetting.DINNER,
+                java.time.LocalTime.of(20, 30))).isTrue();
+        var now = Instant.parse("2026-12-12T15:15:00Z");
+        assertThat(dinner.start(outsider, chat, now).status()).isEqualTo(DinnerPollService.StartStatus.DENIED);
+
+        DinnerPollService.Start created;
+        try (var executor = java.util.concurrent.Executors.newFixedThreadPool(2)) {
+            var gate = new java.util.concurrent.CountDownLatch(1);
+            var first = executor.submit(() -> { gate.await(); return dinner.start(ali, chat, now); });
+            var second = executor.submit(() -> { gate.await(); return dinner.start(dana, chat, now); });
+            gate.countDown();
+            var starts = List.of(first.get(5, java.util.concurrent.TimeUnit.SECONDS),
+                    second.get(5, java.util.concurrent.TimeUnit.SECONDS));
+            assertThat(starts).extracting(DinnerPollService.Start::status).containsExactlyInAnyOrder(
+                    DinnerPollService.StartStatus.CREATED, DinnerPollService.StartStatus.EXISTS);
+            created = starts.stream().filter(start -> start.token() != null).findFirst().orElseThrow();
+        }
+
+        String token = created.token();
+        dinner.announced(token, 951);
+        var yes = DinnerPollService.Choice.YES;
+        var no = DinnerPollService.Choice.NO;
+        var unsure = DinnerPollService.Choice.UNSURE;
+        assertThat(dinner.vote(outsider, -954L, 951, token, yes, now)).isEmpty();
+        assertThat(dinner.vote(dana, chat, 952, token, yes, now)).isEmpty();
+        assertThat(dinner.vote(dana, chat, 951, token, yes, now).orElseThrow().counts()).containsEntry(yes, 1);
+        assertThat(dinner.vote(dana, chat, 951, token, no, now).orElseThrow().counts())
+                .containsOnlyKeys(no).containsEntry(no, 1);
+        assertThat(dinner.vote(ali, chat, 951, token, unsure, now).orElseThrow().counts()).containsEntry(unsure, 1);
+        var ended = dinner.vote(ali, chat, 951, token, yes, now.plus(Duration.ofMinutes(15))).orElseThrow();
+        assertThat(ended.ended()).isTrue();
+        assertThat(ended.counts()).containsOnlyKeys(no, unsure);
+        assertThat(dinner.start(dana, chat, now.plus(Duration.ofDays(1))).status())
+                .isEqualTo(DinnerPollService.StartStatus.CREATED);
+    }
 
     @Test
     void presenceIsVoluntaryHouseholdScopedAndExpiresWithoutKeepingHistory() {

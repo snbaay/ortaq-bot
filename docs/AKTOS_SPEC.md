@@ -31,6 +31,8 @@ Urgent attention uses a concise text/mention by default; if a sticker is explici
 
 ## Asset preparation checklist
 
+The [model sheet](img/aktos-model-sheet.png) shows the front, three-quarter and profile silhouettes, with detail studies of the face, inner ear and white chest. It retains the short legs, small upturned tail, warm coat, white blaze and toes, round eyes, and dark maroon outline from the official reference. The owner approved the model sheet on 2026-12-12. The [asset manifest](../assets/aktos/manifest.json) records the origin, checksums and generation prompt.
+
 1. Use the approved [original reference](img/aktos-reference.jpg) without altering it. Record its Gemini origin and the owner's public-repository approval in a nonsecret manifest. Create a separate master model sheet and obtain human visual approval before producing sticker assets.
 2. Produce the 12 poses from the same master; use transparent source layers and a consistent canvas, palette, outline and chest/facial markings. Export a contact sheet for side-by-side review. Keep editable source files and a manifest mapping pose key to file and version.
 3. **At implementation time**, verify the current official Telegram sticker documentation for static/animated/video formats, dimensions, file-size limits, color/transparency rules, emoji assignment, pack naming and upload method. These limits can change; do not hard-code unverified numbers from this planning document. Record the documentation URL and verification date in the manifest. Validate every export automatically against those rules and inspect it on light/dark chat backgrounds at actual displayed size.

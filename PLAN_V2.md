@@ -70,6 +70,8 @@ V2-08-01 (2026-12-12): Restored an isolated legacy H2 snapshot before migration 
 
 V2-07-03 (2026-12-12): Focused tests passed for optional event mappings, missing/invalid ID fallback, quiet-hour suppression, a 30-minute household cooldown, and durable event deduplication. Manual: **pending** owner upload, dev file-ID configuration and sticker delivery verification.
 
+V2-08-02 (2026-12-12): A message without an original ID reached the callback handler before the fix. Focused tests now pass for early denial, forwarding, concurrent deduplication and restart persistence alongside prompt and media isolation. Manual: **pending** in two dev groups.
+
 ## Blockers
 
 | Task | Evidence | Owner / next action |
@@ -145,7 +147,7 @@ Each task line specifies **scope/files**, **DB**, **test first**, **acceptance**
 ### V2-08 — Regression, security and release
 
 - [x] **V2-08-01** Full financial/data regression. Scope: tests and any minimal fixes. DB: migration + old fixture snapshot. Test first: restore old fixture, compare balance/report/history before/after, purchase rollback, repayment double accept, undo. Acceptance: all monetary invariants and historical records preserved; no duplicate accounting. Manual: compare staging read-only ledger reports. Commit: `test: protect historical ledger and V2 purchases`. Depends: V2-03-07, V2-05-05, V2-06-06.
-- [ ] **V2-08-02** Security and concurrency pass. Scope: callbacks/services/repos/tests. DB: uniqueness/indexes as needed, additive only. Test first: double click, concurrent edits, duplicate update, forwarded button, cross-household IDs, restart recovery, rate limits, photo ID leak. Acceptance: all matrix security rows pass and failures are localized. Manual: two dev users and two groups attack-path exercise. Commit: `test: harden callback isolation and idempotency`. Depends: V2-08-01.
+- [x] **V2-08-02** Security and concurrency pass. Scope: callbacks/services/repos/tests. DB: uniqueness/indexes as needed, additive only. Test first: double click, concurrent edits, duplicate update, forwarded button, cross-household IDs, restart recovery, rate limits, photo ID leak. Acceptance: all matrix security rows pass and failures are localized. Manual: two dev users and two groups attack-path exercise. Commit: `test: harden callback isolation and idempotency`. Depends: V2-08-01.
 - [ ] **V2-08-03** End-to-end Telegram verification. Scope: `docs/ORTAQ_V2_TEST_MATRIX.md` results and small fixes only. DB: dev/staging only. Test first: scripted manual cases in matrix; run full Maven suite. Acceptance: every required core manual case recorded as pass with date, dev bot/group context (no secrets), or a fixed blocker; sticker cases pass or have the explicit V2-07 exception below; no unverified claim. Manual: human runs separate dev bot, no production token. Commit: `test: verify Ortaq 2.0 in Telegram`. Depends: V2-08-02; V2-07-03 unless a documented core-only release exception applies.
 - [ ] **V2-08-04** Release and portfolio polish. Scope: `README.md`, `docs/DEPLOY.md`, `docs/ORTAQ_V2_RELEASE.md`, screenshots with redaction, CI. DB: backup/restore and staging migration rehearsal; production rollout only with human authorization. Test first: CI suite, `git diff --check`, schema/count/balance comparison. Acceptance: docs describe actual V2 behavior, old bare-number/privacy advice removed, rollback rehearsed, monitored deployment checklist complete. Manual: human reviews production cutover and postdeploy checks. Commit: `docs: prepare Ortaq 2.0 release`. Depends: V2-08-03.
 

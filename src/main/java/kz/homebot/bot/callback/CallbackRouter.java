@@ -41,7 +41,8 @@ public class CallbackRouter {
         }
         var answer = new Answer(query.getId(), output);
         try {
-            if (!(query.getMessage() instanceof Message message) || message.getChat() == null
+            if (!(query.getMessage() instanceof Message message) || message.getChat() == null || message.getChatId() == null
+                    || message.getMessageId() == null || message.getMessageId() <= 0
                     || message.getForwardOrigin() != null || message.getForwardDate() != null
                     || message.getFrom() == null || !Boolean.TRUE.equals(message.getFrom().getIsBot())
                     || !bot.equalsIgnoreCase(message.getFrom().getUserName())

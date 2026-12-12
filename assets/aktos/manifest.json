@@ -13,5 +13,115 @@
     "review": "approved by the owner",
     "approvedOn": "2026-12-12",
     "prompt": "Use case: stylized-concept. Create a single wide production model sheet for Ақтөс, Ortaq’s corgi mascot, faithfully derived from the attached official eight-pose JPG reference. In the top row show the same calm standing dog at matching scale in three full-body views, front, three-quarter, and right-facing side, with enough whitespace between views and all paws, ear tips and tail visible. The official reference defines the identity: honey-orange coat, broad white forehead blaze that widens into the full white lower cheeks and muzzle, signature large pointed white chest bib, white front toes, two small white eyebrow dashes, large upright rounded-triangle ears with pink interior and dark-maroon inner notches, dark maroon round eyes with single white glints, glossy maroon oval nose, short corgi legs, and a short upturned honey-colored tail. Keep the reference's chibi head-to-body proportions, cheek silhouette, flat warm highlights, subtle pale mauve shading along the lower jaw, and thick smooth dark maroon outline. Show magnified details of the face, inner ear and chest at the bottom together with five flat swatches sampled visually from the reference. Plain warm off-white backdrop, no props or accessories, no decorative badges, no labels or typography. Preserve the original identity precisely across all three views; this sheet is for matching new stickers to the existing dog."
-  }
+  },
+  "telegram": {
+    "verifiedOn": "2026-12-12",
+    "format": "static WebP",
+    "maxBytes": 524288,
+    "maximumSide": 512,
+    "upload": "@Stickers",
+    "docs": [
+      "https://core.telegram.org/stickers",
+      "https://core.telegram.org/import-stickers",
+      "https://core.telegram.org/bots/api#inputsticker"
+    ]
+  },
+  "stickers": [
+    {
+      "key": "greeting",
+      "title": "Сәлем!",
+      "emoji": "👋",
+      "source": "sources/greeting.png",
+      "file": "stickers/greeting.webp",
+      "prompt": "Create a single transparent Telegram sticker based on the official Ақтөс eight-pose reference and its approved model sheet. Match the honey-orange coat, white chest, full white muzzle and blaze, pink notched large ears, dark maroon eyes, nose and thick contours, white toes and short legs. Full silhouette centered with generous transparent padding, no text, props, scene, or ground shadow. Match the exact three-quarter seated wave in the top-left panel of the original reference. Exactly four paws in total. The near forepaw is raised with pink toe pads, one front and one rear paw touch the ground and the far hind paw is hidden. Friendly direct eye contact."
+    },
+    {
+      "key": "happy",
+      "title": "Бақытты",
+      "emoji": "😄",
+      "source": "sources/happy.png",
+      "file": "stickers/happy.webp",
+      "prompt": "Use case: stylized-concept. Create one static Telegram chat sticker from the two references. Reference 1 is the official eight-pose character sheet; reference 2 is the approved model sheet. Match Ақтөс precisely: honey-orange coat, large pointed white chest bib, full white muzzle and white forehead blaze, two tiny white eyebrow dashes, tall notched pink-inner ears, round dark-maroon eyes with a single glint, rounded maroon nose and thick smooth dark-maroon contour, white toes, chibi short legs and short upturned tail. Match the original flat 2D clean shapes and warm slight shading. Isolate full character and indicated prop, centered with transparent outer padding. No scenery, text, lettering, labels, drop shadow, or base. Genuine transparent alpha. Use one clear readable gesture for small chat display. Pose: Sit with a bright open happy grin, tongue peeking out and the small tail wagging, with subtle short motion marks near the tail."
+    },
+    {
+      "key": "thoughtful",
+      "title": "Ойлы",
+      "emoji": "🤔",
+      "source": "sources/thoughtful.png",
+      "file": "stickers/thoughtful.webp",
+      "prompt": "Use case: stylized-concept. Create one static Telegram chat sticker from the two references. Reference 1 is the official eight-pose character sheet; reference 2 is the approved model sheet. Match Ақтөс precisely: honey-orange coat, large pointed white chest bib, full white muzzle and white forehead blaze, two tiny white eyebrow dashes, tall notched pink-inner ears, round dark-maroon eyes with a single glint, rounded maroon nose and thick smooth dark-maroon contour, white toes, chibi short legs and short upturned tail. Match the original flat 2D clean shapes and warm slight shading. Isolate full character and indicated prop, centered with transparent outer padding. No scenery, text, lettering, labels, drop shadow, or base. Genuine transparent alpha. Use one clear readable gesture for small chat display. Pose: Tilt the head slightly, wink one eye and keep a small knowing smile."
+    },
+    {
+      "key": "tired",
+      "title": "Шаршадым",
+      "emoji": "😴",
+      "source": "sources/tired.png",
+      "file": "stickers/tired.webp",
+      "prompt": "Create a single transparent Telegram sticker based on the official Ақтөс eight-pose reference and its approved model sheet. Match the honey-orange coat, white chest, full white muzzle and blaze, pink notched large ears, dark maroon eyes, nose and thick contours, white toes and short legs. Full silhouette centered with generous transparent padding, no text, props, scene, or ground shadow. Rest belly down on both front paws with closed eyes and one softly drooped ear, matching the blue reference pose. Keep the forelegs close together and no stars or Z's."
+    },
+    {
+      "key": "full",
+      "title": "Тоқпын",
+      "emoji": "😋",
+      "source": "sources/full.png",
+      "file": "stickers/full.webp",
+      "prompt": "One static Telegram sticker, strictly matching both references. Reference 1 is the official eight-pose sheet; reference 2 is the approved model sheet. Match Ақтөс's honey-orange coat, pointed white chest bib, full white muzzle, white forehead blaze, white eyebrow dashes, tall notched pink-inner ears, round dark-maroon eyes, maroon oval nose, thick maroon outline, white toes, chibi short legs and short upturned tail. Match the original 2D flat vector-like shapes, pale mauve jaw shadow and tiny orange highlights. Full body and entire prop centered with generous transparent padding. Genuine transparent alpha, no floor, scenery, text, labels, dark shadow or decorative elements. Keep the gesture legible at small chat size. Pose: Sit with a satisfied grin after eating, with one paw lightly resting on belly and a small empty food bowl beside the front paws."
+    },
+    {
+      "key": "play",
+      "title": "Ойнайық!",
+      "emoji": "🎮",
+      "source": "sources/play.png",
+      "file": "stickers/play.webp",
+      "prompt": "One static Telegram sticker, strictly matching both references. Reference 1 is the official eight-pose sheet; reference 2 is the approved model sheet. Match Ақтөс's honey-orange coat, pointed white chest bib, full white muzzle, white forehead blaze, white eyebrow dashes, tall notched pink-inner ears, round dark-maroon eyes, maroon oval nose, thick maroon outline, white toes, chibi short legs and short upturned tail. Match the original 2D flat vector-like shapes, pale mauve jaw shadow and tiny orange highlights. Full body and entire prop centered with generous transparent padding. Genuine transparent alpha, no floor, scenery, text, labels, dark shadow or decorative elements. Keep the gesture legible at small chat size. Pose: Lean forward with playful eyes and a small game controller between the front paws, below the white chest."
+    },
+    {
+      "key": "pout",
+      "title": "Ренжідім",
+      "emoji": "🥺",
+      "source": "sources/pout.png",
+      "file": "stickers/pout.webp",
+      "prompt": "One static Telegram sticker, strictly matching both references. Reference 1 is the official eight-pose sheet; reference 2 is the approved model sheet. Match Ақтөс's honey-orange coat, pointed white chest bib, full white muzzle, white forehead blaze, white eyebrow dashes, tall notched pink-inner ears, round dark-maroon eyes, maroon oval nose, thick maroon outline, white toes, chibi short legs and short upturned tail. Match the original 2D flat vector-like shapes, pale mauve jaw shadow and tiny orange highlights. Full body and entire prop centered with generous transparent padding. Genuine transparent alpha, no floor, scenery, text, labels, dark shadow or decorative elements. Keep the gesture legible at small chat size. Pose: Sit with a mild pout, soft round eyes and ears turned a little outward, a harmless cartoon reaction."
+    },
+    {
+      "key": "surprised",
+      "title": "Ойбай!",
+      "emoji": "😮",
+      "source": "sources/surprised.png",
+      "file": "stickers/surprised.webp",
+      "prompt": "One static Telegram sticker, strictly matching both references. Reference 1 is the official eight-pose sheet; reference 2 is the approved model sheet. Match Ақтөс's honey-orange coat, pointed white chest bib, full white muzzle, white forehead blaze, white eyebrow dashes, tall notched pink-inner ears, round dark-maroon eyes, maroon oval nose, thick maroon outline, white toes, chibi short legs and short upturned tail. Match the original 2D flat vector-like shapes, pale mauve jaw shadow and tiny orange highlights. Full body and entire prop centered with generous transparent padding. Genuine transparent alpha, no floor, scenery, text, labels, dark shadow or decorative elements. Keep the gesture legible at small chat size. Pose: Sit upright with raised ears, round wide amazed eyes and a small open mouth."
+    },
+    {
+      "key": "food-ready",
+      "title": "Ас дайын!",
+      "emoji": "🍲",
+      "source": "sources/food-ready.png",
+      "file": "stickers/food-ready.webp",
+      "prompt": "One static Telegram sticker, strictly matching both references. Reference 1 is the official eight-pose sheet; reference 2 is the approved model sheet. Match Ақтөс's honey-orange coat, pointed white chest bib, full white muzzle, white forehead blaze, white eyebrow dashes, tall notched pink-inner ears, round dark-maroon eyes, maroon oval nose, thick maroon outline, white toes, chibi short legs and short upturned tail. Match the original 2D flat vector-like shapes, pale mauve jaw shadow and tiny orange highlights. Full body and entire prop centered with generous transparent padding. Genuine transparent alpha, no floor, scenery, text, labels, dark shadow or decorative elements. Keep the gesture legible at small chat size. Pose: Gesture invitingly beside a steaming round bowl of dinner, with the bowl beside the paws and the chest visible."
+    },
+    {
+      "key": "tea",
+      "title": "Шайға кел!",
+      "emoji": "🍵",
+      "source": "sources/tea.png",
+      "file": "stickers/tea.webp",
+      "prompt": "One static Telegram sticker, strictly matching both references. Reference 1 is the official eight-pose sheet; reference 2 is the approved model sheet. Match Ақтөс's honey-orange coat, pointed white chest bib, full white muzzle, white forehead blaze, white eyebrow dashes, tall notched pink-inner ears, round dark-maroon eyes, maroon oval nose, thick maroon outline, white toes, chibi short legs and short upturned tail. Match the original 2D flat vector-like shapes, pale mauve jaw shadow and tiny orange highlights. Full body and entire prop centered with generous transparent padding. Genuine transparent alpha, no floor, scenery, text, labels, dark shadow or decorative elements. Keep the gesture legible at small chat size. Pose: Sit with a cozy smile next to a small tea cup with two simple wisps of steam, keeping the chest and ears visible."
+    },
+    {
+      "key": "store",
+      "title": "Дүкенге барамын",
+      "emoji": "🛍️",
+      "source": "sources/store.png",
+      "file": "stickers/store.webp",
+      "prompt": "One static Telegram sticker, strictly matching both references. Reference 1 is the official eight-pose sheet; reference 2 is the approved model sheet. Match Ақтөс's honey-orange coat, pointed white chest bib, full white muzzle, white forehead blaze, white eyebrow dashes, tall notched pink-inner ears, round dark-maroon eyes, maroon oval nose, thick maroon outline, white toes, chibi short legs and short upturned tail. Match the original 2D flat vector-like shapes, pale mauve jaw shadow and tiny orange highlights. Full body and entire prop centered with generous transparent padding. Genuine transparent alpha, no floor, scenery, text, labels, dark shadow or decorative elements. Keep the gesture legible at small chat size. Pose: Stand in a walking pose beside a simple reusable grocery tote with a single loaf visible, viewed three-quarter."
+    },
+    {
+      "key": "night",
+      "title": "Қайырлы түн",
+      "emoji": "🌙",
+      "source": "sources/night.png",
+      "file": "stickers/night.webp",
+      "prompt": "One static Telegram sticker, strictly matching both references. Reference 1 is the official eight-pose sheet; reference 2 is the approved model sheet. Match Ақтөс's honey-orange coat, pointed white chest bib, full white muzzle, white forehead blaze, white eyebrow dashes, tall notched pink-inner ears, round dark-maroon eyes, maroon oval nose, thick maroon outline, white toes, chibi short legs and short upturned tail. Match the original 2D flat vector-like shapes, pale mauve jaw shadow and tiny orange highlights. Full body and entire prop centered with generous transparent padding. Genuine transparent alpha, no floor, scenery, text, labels, dark shadow or decorative elements. Keep the gesture legible at small chat size. Pose: Curl up asleep near a small warm crescent moon, with closed eyes and a little white chest and paws visible."
+    }
+  ]
 }

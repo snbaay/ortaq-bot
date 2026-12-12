@@ -64,6 +64,8 @@ V2-06-06 (2026-12-12): Focused tests passed for durable morning, deadline and ni
 
 V2-07-01 (2026-12-12): Checked the front, three-quarter and side views against the unchanged official reference. Documented the visual traits, provenance and checksums. The owner approved the model sheet in this chat on 2026-12-12.
 
+V2-07-02 (2026-12-12): Exported the 12 reference-matched stickers as transparent 512 × 512 WebP with PNG sources and a light/dark contact sheet. The Telegram format, dimension, size and alpha checks passed for all 12. Manual: **pending** owner contact-sheet review.
+
 ## Blockers
 
 | Task | Evidence | Owner / next action |
@@ -133,7 +135,7 @@ Each task line specifies **scope/files**, **DB**, **test first**, **acceptance**
 ### V2-07 — Ақтөс
 
 - [x] **V2-07-01** Prepare reference-based model sheet and asset brief. Scope: `docs/AKTOS_SPEC.md`, approved `docs/img/aktos-reference.jpg`, asset manifest. DB: none. Test first: visual checklist against the unchanged official reference; no code test. Acceptance: model sheet records orange-white corgi, white chest, facial markings, ears and eyes consistently; no invented substitute. Manual: human approves the derived model sheet. Commit: `docs: prepare Aktos asset brief`. Depends: V2-00-01; blocks only V2-07 asset tasks.
-- [ ] **V2-07-02** Prepare and validate 12 stickers. Scope: `assets/aktos/` sources and generated files, manifest, `AKTOS_SPEC.md`. DB: none. Test first: automated dimension/size/format validation against **current official Telegram rules at implementation time**, plus visual contact sheet review. Acceptance: all 12 inventory poses match reference and meet pack requirements. Manual: human reviews contact sheet. Commit: `assets: prepare Aktos sticker set`. Depends: V2-07-01.
+- [x] **V2-07-02** Prepare and validate 12 stickers. Scope: `assets/aktos/` sources and generated files, manifest, `AKTOS_SPEC.md`. DB: none. Test first: automated dimension/size/format validation against **current official Telegram rules at implementation time**, plus visual contact sheet review. Acceptance: all 12 inventory poses match reference and meet pack requirements. Manual: human reviews contact sheet. Commit: `assets: prepare Aktos sticker set`. Depends: V2-07-01.
 - [ ] **V2-07-03** Register pack and integrate sparse sticker sends. Scope: config/manifest, sticker sender, events/localization/tests. DB: optional sticker send keys in notification table; no ledger change. Test first: event mapping, missing sticker ID fallback, suppression/rate limit, duplicate update. Acceptance: greeting/tea/ready/store/play/night/urgent/reactions mapped; no sticker on routine financial chatter. Manual: human uploads pack via BotFather and supplies IDs via config; inspect dev sends. Commit: `feat: add optional Aktos reactions`. Depends: V2-07-02, V2-06-06.
 
 ### V2-08 — Regression, security and release

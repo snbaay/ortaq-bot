@@ -5,6 +5,7 @@ import kz.homebot.bot.callback.CallbackRouter;
 import kz.homebot.bot.interaction.InteractionReplyRouter;
 import kz.homebot.bot.menu.MenuViews;
 import kz.homebot.domain.Member;
+import kz.homebot.domain.PresenceStatus.State;
 import kz.homebot.repository.ExpenseRepository;
 import kz.homebot.repository.NoteRepository;
 import kz.homebot.service.*;
@@ -23,6 +24,8 @@ import org.telegram.telegrambots.meta.api.objects.replykeyboard.ReplyKeyboard;
 import java.util.ArrayList;
 import java.util.List;
 import java.math.BigDecimal;
+import java.time.Duration;
+import java.time.Instant;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -51,6 +54,45 @@ class HouseholdListCommandReliabilityTest {
     @Autowired ExpenseService ledger;
     @Autowired PurchaseService purchases;
     @Autowired ReportHandler reportCommand;
+    @Autowired PresenceService presence;
+
+    @Test
+    void presenceIsVoluntaryHouseholdScopedAndExpiresWithoutKeepingHistory() {
+        long chat = -949L;
+        var ali = registration.registerMember(chat, "Home", 949L, "Ali", null);
+        var dana = registration.registerMember(chat, "Home", 950L, "Dana", null);
+        var outsider = registration.registerMember(-950L, "Other", 949L, "Ali", null);
+        var output = new MenuOutput(chat);
+        output.updates = 94900;
+        views.main(ali, chat, "Menu", output);
+        click(ali, output, ":other");
+        click(ali, output, ":presence");
+        click(ali, output, ":atHome");
+        click(ali, output, ":view");
+        assertThat(output.answer).contains("Ali үйде");
+        assertThat(output.text).doesNotContain("Ali");
+        click(ali, output, ":away");
+        click(ali, output, ":view");
+        assertThat(output.answer).contains("Ali сыртта");
+        click(ali, output, ":clear");
+        click(ali, output, ":view");
+        assertThat(output.answer).contains("ешкім");
+
+        var now = Instant.parse("2026-12-12T12:00:00Z");
+        assertThat(presence.set(dana, chat, State.HOME, now)).isTrue();
+        assertThat(presence.set(dana, chat, State.AWAY, now)).isTrue();
+        assertThat(presence.set(outsider, chat, State.HOME, now)).isFalse();
+        assertThat(presence.active(outsider, chat, now)).isEmpty();
+        assertThat(presence.active(ali, chat, now)).singleElement().satisfies(status -> {
+            assertThat(status.state()).isEqualTo(State.AWAY);
+            assertThat(status.name()).isEqualTo("Dana");
+            assertThat(status.expiresAt()).isEqualTo(now.plus(Duration.ofHours(12)));
+        });
+        var expiry = now.plus(Duration.ofHours(12));
+        assertThat(presence.active(ali, chat, expiry)).isEmpty();
+        assertThat(presence.removeExpired(expiry)).isEqualTo(1);
+        assertThat(presence.removeExpired(expiry)).isZero();
+    }
 
     @Test
     void helperMenusUseCommandValidationAndLedgerTotals() {
@@ -186,6 +228,7 @@ class HouseholdListCommandReliabilityTest {
         private int messageId;
         private Message message;
         private String text;
+        private String answer;
         private List<String> buttons;
 
         MenuOutput(long chat) {
@@ -193,7 +236,7 @@ class HouseholdListCommandReliabilityTest {
             this.chat = chat;
         }
 
-        @Override public void answer(String id, String text) { }
+        @Override public void answer(String id, String text) { answer = text; }
 
         @Override public Message send(Long chatId, String text, ReplyKeyboard keyboard) {
             assertThat(chatId).isEqualTo(chat);

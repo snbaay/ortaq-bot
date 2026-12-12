@@ -12,5 +12,7 @@ spring:
     show-sql: false
 
 bot:
+  presence:
+    cleanup-cron: "-"
   token: 123456:fake_token
   username: test_bot

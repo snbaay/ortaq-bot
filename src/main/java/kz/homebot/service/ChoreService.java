@@ -4,6 +4,8 @@ import kz.homebot.domain.ChoreLog;
 import kz.homebot.domain.Household;
 import kz.homebot.domain.Member;
 import kz.homebot.repository.ChoreLogRepository;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Slice;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDateTime;
@@ -27,6 +29,10 @@ public class ChoreService {
     }
     @Transactional(readOnly = true)
     public List<ChoreLog> latest(Household household) { return logs.findTop10ByHouseholdOrderByIdDesc(household); }
+    @Transactional(readOnly = true)
+    public Slice<ChoreLog> page(Household household, Pageable page) {
+        return logs.findByHouseholdOrderByIdDesc(household, page);
+    }
     @Transactional(readOnly = true)
     public Optional<ChoreLog> findLast(Household household, String text) {
         String cleaned = text == null ? "" : text.trim();

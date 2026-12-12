@@ -1,5 +1,6 @@
 package kz.homebot.bot;
 
+import kz.homebot.domain.Household;
 import kz.homebot.repository.HouseholdRepository;
 import kz.homebot.repository.MemberRepository;
 import kz.homebot.service.ChoreAge;
@@ -46,15 +47,16 @@ public class ChoreHandler implements CommandHandler {
                         .append(" — ").append(log.getMember().getDisplayName()).append(": ").append(log.getText());
                 ctx.reply(reply.toString());
             }
-            case "songy" -> {
-                var last = chores.findLast(household, ctx.args());
-                if (last.isEmpty()) { ctx.reply(messages.getMessage("chore.notFound")); return; }
-                var log = last.get();
-                long days = age.daysAgo(LocalDate.now(ALMATY), log.getCreatedAt().toLocalDate());
-                ctx.reply(messages.getMessage("chore.last", log.getCreatedAt().format(DATE),
-                        log.getMember().getDisplayName(), log.getText(), days));
-            }
+            case "songy" -> ctx.reply(last(household, ctx.args()));
             default -> { }
         }
+    }
+
+    public String last(Household household, String search) {
+        return chores.findLast(household, search).map(log -> {
+            long days = age.daysAgo(LocalDate.now(ALMATY), log.getCreatedAt().toLocalDate());
+            return messages.getMessage("chore.last", log.getCreatedAt().format(DATE),
+                    log.getMember().getDisplayName(), log.getText(), days);
+        }).orElseGet(() -> messages.getMessage("chore.notFound"));
     }
 }

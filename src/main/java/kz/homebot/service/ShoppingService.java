@@ -4,6 +4,8 @@ import kz.homebot.domain.Household;
 import kz.homebot.domain.Member;
 import kz.homebot.domain.ShoppingItem;
 import kz.homebot.repository.ShoppingItemRepository;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Slice;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDateTime;
@@ -34,6 +36,11 @@ public class ShoppingService {
     @Transactional(readOnly = true)
     public List<ShoppingItem> open(Household household) {
         return items.findByHouseholdAndBoughtFalseOrderByIdAsc(household);
+    }
+
+    @Transactional(readOnly = true)
+    public Slice<ShoppingItem> open(Household household, Pageable page) {
+        return items.findByHouseholdAndBoughtFalseOrderByIdAsc(household, page);
     }
 
     @Transactional

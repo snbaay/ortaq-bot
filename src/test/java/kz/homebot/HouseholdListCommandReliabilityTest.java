@@ -1,19 +1,36 @@
 package kz.homebot;
 
 import kz.homebot.bot.*;
+import kz.homebot.bot.callback.CallbackRouter;
+import kz.homebot.bot.interaction.InteractionReplyRouter;
+import kz.homebot.bot.menu.MenuViews;
+import kz.homebot.domain.Member;
+import kz.homebot.repository.ExpenseRepository;
 import kz.homebot.repository.NoteRepository;
 import kz.homebot.service.*;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
+import org.telegram.telegrambots.meta.api.objects.Update;
+import org.telegram.telegrambots.meta.api.objects.User;
+import org.telegram.telegrambots.meta.api.objects.CallbackQuery;
+import org.telegram.telegrambots.meta.api.objects.chat.Chat;
+import org.telegram.telegrambots.meta.api.objects.message.Message;
+import org.telegram.telegrambots.meta.api.objects.replykeyboard.InlineKeyboardMarkup;
+import org.telegram.telegrambots.meta.api.objects.replykeyboard.ReplyKeyboard;
 
 import java.util.ArrayList;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-@SpringBootTest(properties = "spring.autoconfigure.exclude=org.telegram.telegrambots.longpolling.starter.TelegramBotStarterConfiguration")
+@SpringBootTest(properties = {
+        "spring.autoconfigure.exclude=org.telegram.telegrambots.longpolling.starter.TelegramBotStarterConfiguration",
+        "spring.datasource.url=jdbc:h2:mem:clean_migration_startup;DB_CLOSE_DELAY=-1",
+        "spring.flyway.enabled=true",
+        "spring.jpa.hibernate.ddl-auto=validate"
+})
 class HouseholdListCommandReliabilityTest {
     @MockBean HomeTelegramBot bot;
     @MockBean DigestJob digestJob;
@@ -25,6 +42,121 @@ class HouseholdListCommandReliabilityTest {
     @Autowired NoteHandler noteHandler;
     @Autowired ChoreHandler choreHandler;
     @Autowired ShoppingHandler shoppingHandler;
+    @Autowired ExpenseRepository expenses;
+    @Autowired MenuViews views;
+    @Autowired CallbackRouter callbacks;
+    @Autowired InteractionReplyRouter replies;
+
+    @Test
+    void householdMenusPageListsAndKeepWritesScoped() {
+        long chat = -945L;
+        var ali = registration.registerMember(chat, "Home", 945L, "Ali", null);
+        var dana = registration.registerMember(chat, "Home", 946L, "Dana", null);
+        var foreign = registration.registerMember(-946L, "Other", 945L, "Ali", null);
+        var foreignItem = shopping.add(foreign.getHousehold(), foreign, "foreign").getFirst();
+        var home = new MenuOutput(chat);
+        views.main(ali, chat, "Menu", home);
+        click(ali, home, ":other");
+        click(ali, home, ":shopping");
+        assertThat(home.text).contains("Тізім бос");
+        click(ali, home, ":add");
+        reply(dana, home, "wrong user");
+        assertThat(shopping.open(ali.getHousehold())).isEmpty();
+        reply(ali, home, "milk, bread, apples, salt, tea, rice");
+        assertThat(home.text).contains("milk", "Ali").doesNotContain("rice");
+        click(ali, home, ":p1");
+        assertThat(home.text).contains("rice").doesNotContain("milk");
+        click(ali, home, ":p0");
+        long expenseCount = expenses.count();
+        String buy = home.button(":").replaceFirst(":buy:[0-9a-z]+$", ":buy:" + Long.toString(foreignItem.getId(), 36));
+        press(ali, home, buy);
+        assertThat(shopping.open(foreign.getHousehold())).extracting(item -> item.getText()).containsExactly("foreign");
+        click(ali, home, ":p1");
+        click(ali, home, ":");
+        assertThat(shopping.open(ali.getHousehold())).hasSize(5);
+        assertThat(expenses.count()).isEqualTo(expenseCount);
+
+        var note = notes.add(ali.getHousehold(), ali, "Shared note");
+        views.main(dana, chat, "Menu", home);
+        click(dana, home, ":other");
+        click(dana, home, ":notes");
+        assertThat(home.text).contains("Shared note", "Ali");
+        assertThat(home.buttons).noneMatch(data -> data.contains(":del:"));
+        views.main(ali, chat, "Menu", home);
+        click(ali, home, ":other");
+        click(ali, home, ":notes");
+        click(ali, home, ":del:" + Long.toString(note.getId(), 36));
+        click(ali, home, ":confirm");
+        assertThat(noteRows.findById(note.getId()).orElseThrow().isDeleted()).isTrue();
+
+        chores.add(ali.getHousehold(), ali, "Cleaned table");
+        views.main(dana, chat, "Menu", home);
+        click(dana, home, ":other");
+        click(dana, home, ":chores");
+        click(dana, home, ":last");
+        reply(dana, home, "table");
+        assertThat(home.text).contains("Соңғы рет", "Cleaned table", "Ali");
+    }
+
+    private void click(Member member, MenuOutput output, String action) {
+        press(member, output, output.button(action));
+    }
+
+    private void press(Member member, MenuOutput output, String data) {
+        var query = new CallbackQuery();
+        query.setId("list-menu-" + ++output.updates);
+        query.setFrom(new User(member.getTelegramUserId(), member.getDisplayName(), false));
+        query.setMessage(output.message);
+        query.setData(data);
+        var update = new Update();
+        update.setUpdateId(output.updates);
+        update.setCallbackQuery(query);
+        callbacks.route("test_bot", update, output);
+    }
+
+    private void reply(Member member, MenuOutput output, String input) {
+        var message = new Message();
+        message.setChat(output.message.getChat());
+        message.setFrom(new User(member.getTelegramUserId(), member.getDisplayName(), false));
+        message.setReplyToMessage(output.message);
+        message.setText(input);
+        replies.route(message, output);
+    }
+
+    private static class MenuOutput extends TelegramOutput {
+        private final long chat;
+        private int updates = 94000;
+        private int messageId;
+        private Message message;
+        private String text;
+        private List<String> buttons;
+
+        MenuOutput(long chat) {
+            super(null);
+            this.chat = chat;
+        }
+
+        @Override public void answer(String id, String text) { }
+
+        @Override public Message send(Long chatId, String text, ReplyKeyboard keyboard) {
+            assertThat(chatId).isEqualTo(chat);
+            this.text = text;
+            buttons = keyboard instanceof InlineKeyboardMarkup markup ? markup.getKeyboard().stream()
+                    .flatMap(List::stream).map(button -> button.getCallbackData()).toList() : List.of();
+            message = new Message();
+            message.setChat(new Chat(chat, "group"));
+            message.setMessageId(++messageId);
+            var bot = new User(1L, "Bot", true);
+            bot.setUserName("test_bot");
+            message.setFrom(bot);
+            return message;
+        }
+
+        String button(String action) {
+            return buttons.stream().filter(data -> action.equals(":") ? data.contains(":buy:") : data.endsWith(action))
+                    .findFirst().orElseThrow(() -> new AssertionError("Missing button " + action + " in " + buttons));
+        }
+    }
 
     @Test
     void detachedAuthorsAndChoreMembersRenderAndAnotherAuthorCannotDelete() {

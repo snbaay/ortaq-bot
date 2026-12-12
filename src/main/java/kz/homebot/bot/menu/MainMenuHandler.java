@@ -24,8 +24,8 @@ public class MainMenuHandler implements CallbackRouter.Handler {
             "other", List.of("shopping", "chores", "notes", "deadlines", "random", "presence", "dinner"),
             "settings", List.of("notifications", "quiet", "evening", "night", "help"));
     private static final Map<String, String> COMMANDS = Map.of(
-            "schedule", "kezek", "shopping", "tizim", "balance", "balans", "debts", "qaryz",
-            "history", "tarih", "report", "esep", "chores", "ister", "deadlines", "merzim");
+            "schedule", "kezek", "balance", "balans", "debts", "qaryz",
+            "history", "tarih", "report", "esep", "deadlines", "merzim");
 
     private final SessionStore sessions;
     private final MenuViews views;
@@ -86,7 +86,7 @@ public class MainMenuHandler implements CallbackRouter.Handler {
         } else {
             var handler = destinations.orderedStream().filter(route -> route.supports(action)).findFirst();
             if (handler.isPresent()) {
-                handler.get().open(action, call);
+                handler.get().open(action, parent, call);
                 return;
             }
             String command = COMMANDS.get(action);
@@ -121,5 +121,9 @@ public class MainMenuHandler implements CallbackRouter.Handler {
     public interface Destination {
         boolean supports(String action);
         void open(String action, CallbackRouter.Call call);
+
+        default void open(String action, String parent, CallbackRouter.Call call) {
+            open(action, call);
+        }
     }
 }

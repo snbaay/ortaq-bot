@@ -4,6 +4,8 @@ import kz.homebot.domain.Household;
 import kz.homebot.domain.Member;
 import kz.homebot.domain.Note;
 import kz.homebot.repository.NoteRepository;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Slice;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDateTime;
@@ -29,6 +31,11 @@ public class NoteService {
     @Transactional(readOnly = true)
     public List<Note> latest(Household household) {
         return notes.findTop10ByHouseholdAndDeletedFalseOrderByIdDesc(household);
+    }
+
+    @Transactional(readOnly = true)
+    public Slice<Note> page(Household household, Pageable page) {
+        return notes.findByHouseholdAndDeletedFalseOrderByIdDesc(household, page);
     }
 
     @Transactional

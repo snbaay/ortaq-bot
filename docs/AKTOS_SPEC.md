@@ -45,6 +45,12 @@ To check existing exports with Python and Pillow installed, run `python assets/a
 4. Human creates/uploads the pack using Telegram's official sticker tooling/BotFather or an approved bot API method, chooses a pack name and emoji for each sticker, and records returned sticker `file_id`s in deployment configuration. Do not commit real bot token or private API response. Verify the pack in the **development** bot before production configuration.
 5. Integration maps domain events to optional configured IDs. Use Telegram `sendSticker` through the existing client, after the text/domain action succeeds, with per-event deduplication and cooldown. If send fails, log only event type and safe error class, keep text usable and avoid retry storms. Recheck current Telegram API behavior before implementation.
 
+## Bot configuration
+
+The optional file ID settings are listed in [`.env.example`](../.env.example). Configure IDs for the bot that will send the stickers. That bot can reuse the `file_id` from a Sticker object after the owner sends the corresponding pack sticker to it. [Telegram Bot API file reuse](https://core.telegram.org/bots/api#sending-files)
+
+The bot supports the first greeting, the occasional help reaction, tea, confirmed food-ready, store and play announcements, and a configured night reminder. Set `AKTOS_STICKER_URGENT` explicitly to use the surprised pose after an urgent text announcement. The remaining poses are available in the pack for manual use. Group stickers are silent and limited to one per event and one attempt per household per 30 minutes. Quiet hours suppress sticker sends. A missing or rejected sticker leaves the original text available.
+
 ## Acceptance and release boundary
 
-Human approves all 12 future stickers against the official reference; automated file checks pass the then-current Telegram requirements; a test pack works in the dev group; no core action depends on sticker availability. Reference approval is complete, but sticker production, review, upload and integration remain future V2-07 work. The release guide allows a documented core-only launch with mascot integration deferred, with a specific owner and follow-up date.
+The model sheet is approved and the 12 exports have passed the local Telegram file checks. The owner reviews the contact sheet, uploads the pack, configures bot-specific file IDs and verifies sends in the dev group. The release guide allows a documented core-only launch with mascot integration deferred, with a specific owner and follow-up date.

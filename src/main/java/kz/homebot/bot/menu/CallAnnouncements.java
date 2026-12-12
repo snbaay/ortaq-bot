@@ -1,5 +1,6 @@
 package kz.homebot.bot.menu;
 
+import kz.homebot.bot.AktosStickers;
 import kz.homebot.bot.TelegramOutput;
 import kz.homebot.bot.callback.CallbackRouter;
 import kz.homebot.config.AllowedChats;
@@ -31,15 +32,18 @@ public class CallAnnouncements implements CallbackRouter.Handler {
     private final StoreNeedsMenu storeNeeds;
     private final PrivateAlertService privateAlerts;
     private final NotificationService notifications;
+    private final AktosStickers stickers;
 
     public CallAnnouncements(CallService calls, AllowedChats allowedChats, MessageService messages,
-                             StoreNeedsMenu storeNeeds, PrivateAlertService privateAlerts, NotificationService notifications) {
+                             StoreNeedsMenu storeNeeds, PrivateAlertService privateAlerts, NotificationService notifications,
+                             AktosStickers stickers) {
         this.calls = calls;
         this.allowedChats = allowedChats;
         this.messages = messages;
         this.storeNeeds = storeNeeds;
         this.privateAlerts = privateAlerts;
         this.notifications = notifications;
+        this.stickers = stickers;
     }
 
     @Override public String kind() { return "s"; }
@@ -103,6 +107,7 @@ public class CallAnnouncements implements CallbackRouter.Handler {
                 notifications.finish(delivery, dm == null ? null : dm.getMessageId());
             });
         }
+        stickers.announcement(event.householdId(), event.chat(), event.id(), event.type(), output);
         return true;
     }
 

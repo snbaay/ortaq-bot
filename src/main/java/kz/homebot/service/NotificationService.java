@@ -8,6 +8,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -22,6 +23,8 @@ public class NotificationService {
     private static final String MORNING = "MORNING";
     private static final String DEADLINE = "DEADLINE";
     private static final String NIGHT = "NIGHT";
+    private static final String STICKER = "STICKER";
+    private static final Duration STICKER_COOLDOWN = Duration.ofMinutes(30);
     private final JdbcTemplate jdbc;
     private final HouseholdSettingsService settings;
     private final CookingScheduleService schedules;
@@ -114,6 +117,21 @@ public class NotificationService {
     }
 
     @Transactional
+    public Optional<String> claimSticker(long household, long chat, String key, Instant now) {
+        if (jdbc.queryForList("""
+                SELECT id FROM household WHERE id = ? AND telegram_chat_id = ? FOR UPDATE
+                """, Long.class, household, chat).isEmpty()
+                || settings.forHousehold(household).quietAt(now.atZone(CookingEventService.ZONE).toLocalTime())
+                || hasDelivery(household, STICKER, key)) {
+            return Optional.empty();
+        }
+        boolean cooldown = jdbc.queryForObject("""
+                SELECT count(*) FROM notification_delivery WHERE household_id = ? AND kind = ? AND created_at > ?
+                """, Integer.class, household, STICKER, UtcTimestamp.from(now.minus(STICKER_COOLDOWN))) > 0;
+        return cooldown ? Optional.empty() : Optional.of(record(household, STICKER, key, false, now));
+    }
+
+    @Transactional
     public Optional<String> privateUrgent(CallService.Event event, PrivateAlertService.Target target) {
         long household = event.householdId();
         lockHousehold(household);
@@ -157,12 +175,16 @@ public class NotificationService {
     }
 
     private String record(long household, String kind, String key, boolean skipped) {
+        return record(household, kind, key, skipped, Instant.now());
+    }
+
+    private String record(long household, String kind, String key, boolean skipped, Instant createdAt) {
         String id = UUID.randomUUID().toString().replace("-", "");
         jdbc.update("""
                 INSERT INTO notification_delivery(id, household_id, kind, event_key, state, attempts, created_at)
                 VALUES (?, ?, ?, ?, ?, ?, ?)
                 """, id, household, kind, key, skipped ? "SKIPPED" : "SENDING", skipped ? 0 : 1,
-                UtcTimestamp.from(Instant.now()));
+                UtcTimestamp.from(createdAt));
         return id;
     }
 

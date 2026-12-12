@@ -17,6 +17,16 @@ server:
 bot:
   token: ${BOT_TOKEN}
   username: ${BOT_USERNAME}
+  aktos:
+    stickers:
+      greeting: ${AKTOS_STICKER_GREETING:}
+      thoughtful: ${AKTOS_STICKER_THOUGHTFUL:}
+      tea: ${AKTOS_STICKER_TEA:}
+      food-ready: ${AKTOS_STICKER_FOOD_READY:}
+      store: ${AKTOS_STICKER_STORE:}
+      play: ${AKTOS_STICKER_PLAY:}
+      night: ${AKTOS_STICKER_NIGHT:}
+      urgent: ${AKTOS_STICKER_URGENT:}
 
 ---
 spring:

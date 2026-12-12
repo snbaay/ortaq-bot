@@ -1,5 +1,6 @@
 package kz.homebot.service;
 
+import kz.homebot.bot.AktosStickers;
 import kz.homebot.config.AllowedChats;
 import kz.homebot.domain.Household;
 import kz.homebot.domain.Member;
@@ -31,6 +32,7 @@ class DigestJobTest {
     @Mock TelegramClient client;
     @Mock NotificationService notifications;
     @Mock AllowedChats allowedChats;
+    @Mock AktosStickers stickers;
 
     @Test void eveningReminderMentionsOnlyTheScheduledUsers() throws Exception {
         var now = LocalDateTime.of(2026, 12, 7, 18, 30);
@@ -44,7 +46,7 @@ class DigestJobTest {
         response.setMessageId(22);
         when(client.execute(any(SendMessage.class))).thenReturn(response);
 
-        new DigestJob(households, schedules, policy, messages, deadlines, countdown, client, notifications, allowedChats)
+        new DigestJob(households, schedules, policy, messages, deadlines, countdown, client, notifications, allowedChats, stickers)
                 .sendEveningReminders(now);
 
         var request = ArgumentCaptor.forClass(SendMessage.class);
@@ -82,7 +84,7 @@ class DigestJobTest {
         when(messages.getMessage("digest.morningNoCooking")).thenReturn("Good morning");
         when(messages.getMessage("deadline.tomorrow")).thenReturn("tomorrow");
         when(messages.getMessage("deadline.reminder", "Rent", "tomorrow")).thenReturn("Rent tomorrow");
-        new DigestJob(households, schedules, policy, messages, deadlines, countdown, client, notifications, allowedChats)
+        new DigestJob(households, schedules, policy, messages, deadlines, countdown, client, notifications, allowedChats, stickers)
                 .sendDueDigests(now);
         ArgumentCaptor<SendMessage> sent = ArgumentCaptor.forClass(SendMessage.class);
         verify(client).execute(sent.capture());
@@ -103,7 +105,7 @@ class DigestJobTest {
         when(deadlines.upcoming(home, now.toLocalDate())).thenReturn(List.of());
         when(notifications.morning(home, now, List.of())).thenReturn(new NotificationService.MorningReminders("morning", List.of()));
         when(messages.getMessage("digest.morning", "@ali, Berik")).thenReturn("@ali, Berik cook today");
-        new DigestJob(households, schedules, policy, messages, deadlines, countdown, client, notifications, allowedChats)
+        new DigestJob(households, schedules, policy, messages, deadlines, countdown, client, notifications, allowedChats, stickers)
                 .sendDueDigests(now);
         ArgumentCaptor<SendMessage> sent = ArgumentCaptor.forClass(SendMessage.class);
         verify(client).execute(sent.capture());

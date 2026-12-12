@@ -68,6 +68,8 @@ V2-07-02 (2026-12-12): Exported the 12 reference-matched stickers as transparent
 
 V2-08-01 (2026-12-12): Restored an isolated legacy H2 snapshot before migration and compared IDs, exact expense/share history, monthly totals and per-member balances. The financial suite passed purchase rollback, duplicate repayment decisions and reversal of V2 entries back to the historical totals. Manual staging comparison: **pending**.
 
+V2-07-03 (2026-12-12): Focused tests passed for optional event mappings, missing/invalid ID fallback, quiet-hour suppression, a 30-minute household cooldown, and durable event deduplication. Manual: **pending** owner upload, dev file-ID configuration and sticker delivery verification.
+
 ## Blockers
 
 | Task | Evidence | Owner / next action |
@@ -138,7 +140,7 @@ Each task line specifies **scope/files**, **DB**, **test first**, **acceptance**
 
 - [x] **V2-07-01** Prepare reference-based model sheet and asset brief. Scope: `docs/AKTOS_SPEC.md`, approved `docs/img/aktos-reference.jpg`, asset manifest. DB: none. Test first: visual checklist against the unchanged official reference; no code test. Acceptance: model sheet records orange-white corgi, white chest, facial markings, ears and eyes consistently; no invented substitute. Manual: human approves the derived model sheet. Commit: `docs: prepare Aktos asset brief`. Depends: V2-00-01; blocks only V2-07 asset tasks.
 - [x] **V2-07-02** Prepare and validate 12 stickers. Scope: `assets/aktos/` sources and generated files, manifest, `AKTOS_SPEC.md`. DB: none. Test first: automated dimension/size/format validation against **current official Telegram rules at implementation time**, plus visual contact sheet review. Acceptance: all 12 inventory poses match reference and meet pack requirements. Manual: human reviews contact sheet. Commit: `assets: prepare Aktos sticker set`. Depends: V2-07-01.
-- [ ] **V2-07-03** Register pack and integrate sparse sticker sends. Scope: config/manifest, sticker sender, events/localization/tests. DB: optional sticker send keys in notification table; no ledger change. Test first: event mapping, missing sticker ID fallback, suppression/rate limit, duplicate update. Acceptance: greeting/tea/ready/store/play/night/urgent/reactions mapped; no sticker on routine financial chatter. Manual: human uploads pack via BotFather and supplies IDs via config; inspect dev sends. Commit: `feat: add optional Aktos reactions`. Depends: V2-07-02, V2-06-06.
+- [x] **V2-07-03** Register pack and integrate sparse sticker sends. Scope: config/manifest, sticker sender, events/localization/tests. DB: optional sticker send keys in notification table; no ledger change. Test first: event mapping, missing sticker ID fallback, suppression/rate limit, duplicate update. Acceptance: greeting/tea/ready/store/play/night/urgent/reactions mapped; no sticker on routine financial chatter. Manual: human uploads pack via BotFather and supplies IDs via config; inspect dev sends. Commit: `feat: add optional Aktos reactions`. Depends: V2-07-02, V2-06-06.
 
 ### V2-08 — Regression, security and release
 

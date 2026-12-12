@@ -1,5 +1,7 @@
 package kz.homebot.service;
 
+import kz.homebot.bot.AktosStickers;
+import kz.homebot.bot.TelegramOutput;
 import kz.homebot.config.AllowedChats;
 import kz.homebot.domain.Household;
 import kz.homebot.domain.Member;
@@ -34,25 +36,28 @@ public class DigestJob {
     private final PaymentCountdown countdown;
     private final NotificationService notifications;
     private final AllowedChats allowedChats;
+    private final AktosStickers stickers;
 
     @Autowired
     public DigestJob(HouseholdRepository households, CookingScheduleService schedules,
                      DigestPolicy policy, MessageService messages, DeadlineService deadlines,
                      PaymentCountdown countdown, NotificationService notifications, AllowedChats allowedChats,
+                     AktosStickers stickers,
                      @Value("${bot.token}") String botToken) {
         this(households, schedules, policy, messages, deadlines, countdown, new OkHttpTelegramClient(botToken),
-                notifications, allowedChats);
+                notifications, allowedChats, stickers);
     }
 
     public DigestJob(HouseholdRepository households, CookingScheduleService schedules,
                      DigestPolicy policy, MessageService messages, DeadlineService deadlines,
                      PaymentCountdown countdown, TelegramClient client, NotificationService notifications,
-                     AllowedChats allowedChats) {
+                     AllowedChats allowedChats, AktosStickers stickers) {
         this.households = households; this.schedules = schedules;
         this.policy = policy; this.messages = messages; this.deadlines = deadlines;
         this.countdown = countdown; this.client = client;
         this.notifications = notifications;
         this.allowedChats = allowedChats;
+        this.stickers = stickers;
     }
 
     @Scheduled(cron = "0 * * * * *", zone = "Asia/Almaty")
@@ -118,6 +123,10 @@ public class DigestJob {
                         messageId = sendText(chat, messages.getMessage("digest.night"));
                     } finally {
                         notifications.finish(id, messageId);
+                    }
+                    if (messageId != null) {
+                        stickers.group(household.getId(), chat, AktosStickers.Event.NIGHT,
+                                "night:" + now.toLocalDate(), new TelegramOutput(client));
                     }
                 });
             } catch (RuntimeException failure) {

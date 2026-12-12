@@ -1,5 +1,6 @@
 package kz.homebot.bot.menu;
 
+import kz.homebot.bot.AktosStickers;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import kz.homebot.bot.TelegramOutput;
@@ -37,9 +38,11 @@ public class CookingMenu implements CallbackRouter.Handler, InteractionReplyRout
     private final AllowedChats allowedChats;
     private final MessageService messages;
     private final ObjectMapper json;
+    private final AktosStickers stickers;
 
     public CookingMenu(SessionStore sessions, MenuViews views, MainMenuHandler main, CallMenu calls, CookingEventService events,
-                       MemberRepository members, AllowedChats allowedChats, MessageService messages, ObjectMapper json) {
+                       MemberRepository members, AllowedChats allowedChats, MessageService messages, ObjectMapper json,
+                       AktosStickers stickers) {
         this.sessions = sessions;
         this.views = views;
         this.main = main;
@@ -49,6 +52,7 @@ public class CookingMenu implements CallbackRouter.Handler, InteractionReplyRout
         this.allowedChats = allowedChats;
         this.messages = messages;
         this.json = json;
+        this.stickers = stickers;
     }
 
     @Override public String kind() { return "k"; }
@@ -302,6 +306,7 @@ public class CookingMenu implements CallbackRouter.Handler, InteractionReplyRout
             return false;
         }
         events.announced(event.id(), sent.getMessageId());
+        stickers.group(member.getHousehold().getId(), chat, AktosStickers.Event.READY, "ready:" + event.id(), output);
         return true;
     }
 

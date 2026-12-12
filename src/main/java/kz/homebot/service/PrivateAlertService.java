@@ -21,17 +21,17 @@ public class PrivateAlertService {
         this.settings = settings;
     }
 
-    public void recordStart(long user, long chat) {
+    public boolean recordStart(long user, long chat) {
         if (user <= 0 || chat != user) {
-            return;
+            return false;
         }
         try {
-            jdbc.update("""
+            return jdbc.update("""
                     INSERT INTO private_bot_start(telegram_user_id, private_chat_id, first_started_at)
                     SELECT ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM private_bot_start WHERE telegram_user_id = ?)
-                    """, user, chat, UtcTimestamp.from(Instant.now()), user);
+                    """, user, chat, UtcTimestamp.from(Instant.now()), user) == 1;
         } catch (DuplicateKeyException concurrentStart) {
-            // Either delivery of the same start establishes the same private chat binding.
+            return false;
         }
     }
 

@@ -25,18 +25,18 @@ public class MenuViews {
         this.messages = messages;
     }
 
-    public void main(Member member, long chat, String text, TelegramOutput output) {
+    public Message main(Member member, long chat, String text, TelegramOutput output) {
         InteractionSession menu = sessions.shared(member, chat, "menu", "main");
-        send(menu, "m", text, MAIN.stream().map(key -> new Button("menu." + key, key)).toList(), output);
+        return send(menu, "m", text, MAIN.stream().map(key -> new Button("menu." + key, key)).toList(), output);
     }
 
-    public void withMainButton(Member member, long chat, String text, TelegramOutput output) {
+    public Message withMainButton(Member member, long chat, String text, TelegramOutput output) {
         InteractionSession menu = sessions.shared(member, chat, "menu", "shortcut");
-        send(menu, "m", text, List.of(new Button("menu.home", "home")), output);
+        return send(menu, "m", text, List.of(new Button("menu.home", "home")), output);
     }
 
-    public void privateHelp(long chat, String text, TelegramOutput output) {
-        output.send(chat, text, keyboard(List.of(row(messages.getMessage("menu.help"), "v2:m:help"))));
+    public Message privateHelp(long chat, String text, TelegramOutput output) {
+        return output.send(chat, text, keyboard(List.of(row(messages.getMessage("menu.help"), "v2:m:help"))));
     }
 
     public Message send(InteractionSession session, String kind, String text, List<Button> buttons, TelegramOutput output) {

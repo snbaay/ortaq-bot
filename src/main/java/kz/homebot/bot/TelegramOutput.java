@@ -6,6 +6,7 @@ import org.slf4j.LoggerFactory;
 import org.telegram.telegrambots.meta.api.methods.AnswerCallbackQuery;
 import org.telegram.telegrambots.meta.api.methods.send.SendMessage;
 import org.telegram.telegrambots.meta.api.methods.send.SendPhoto;
+import org.telegram.telegrambots.meta.api.methods.send.SendSticker;
 import org.telegram.telegrambots.meta.api.methods.updatingmessages.EditMessageText;
 import org.telegram.telegrambots.meta.api.objects.InputFile;
 import org.telegram.telegrambots.meta.api.objects.message.Message;
@@ -37,6 +38,17 @@ public class TelegramOutput {
         } catch (TelegramApiException e) {
             log.warn("Could not send receipt photo to {}: {}", chatId, e.getClass().getSimpleName());
             return false;
+        }
+    }
+
+    public Integer sticker(long chatId, String fileId) {
+        try {
+            var sent = client.execute(SendSticker.builder().chatId(chatId).sticker(new InputFile(fileId))
+                    .disableNotification(true).build());
+            return sent == null ? null : sent.getMessageId();
+        } catch (TelegramApiException failure) {
+            log.warn("Could not send optional sticker: {}", failure.getClass().getSimpleName());
+            return null;
         }
     }
 

@@ -8,7 +8,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Optional;
@@ -17,6 +19,9 @@ import java.util.UUID;
 @Service
 public class NotificationService {
     private static final String EVENING = "EVENING_COOK";
+    private static final String MORNING = "MORNING";
+    private static final String DEADLINE = "DEADLINE";
+    private static final String NIGHT = "NIGHT";
     private final JdbcTemplate jdbc;
     private final HouseholdSettingsService settings;
     private final CookingScheduleService schedules;
@@ -57,6 +62,55 @@ public class NotificationService {
                 UPDATE notification_delivery SET state = ?, sent_at = ?, telegram_message_id = ?
                 WHERE id = ? AND state = 'SENDING'
                 """, messageId == null ? "FAILED" : "SENT", sentAt, messageId, id);
+    }
+
+    @Transactional
+    public MorningReminders morning(Household household, LocalDateTime now, List<DueDeadline> deadlines) {
+        long id = household.getId();
+        LocalDate date = now.toLocalDate();
+        LocalDate lastDigest = jdbc.queryForObject(
+                "SELECT last_digest_date FROM household WHERE id = ? FOR UPDATE", LocalDate.class, id);
+        var policy = settings.forHousehold(id);
+        boolean skipped = policy.quietAt(now.toLocalTime()) || (lastDigest != null && !lastDigest.isBefore(date));
+        String morningId = policy.morningEnabled() ? claim(id, MORNING, date.toString(), skipped) : null;
+        var due = new ArrayList<DeadlineDelivery>();
+        if (policy.deadlineEnabled()) {
+            for (var deadline : deadlines) {
+                String key = deadline.id() + ":" + date + ":" + deadline.days();
+                String delivery = claim(id, DEADLINE, key, skipped);
+                if (delivery != null) due.add(new DeadlineDelivery(delivery, deadline));
+            }
+        }
+        return new MorningReminders(morningId, List.copyOf(due));
+    }
+
+    @Transactional
+    public void finishMorning(long household, LocalDate date, MorningReminders reminders, Integer messageId) {
+        if (reminders.morningId() != null) finish(reminders.morningId(), messageId);
+        for (var deadline : reminders.deadlines()) finish(deadline.deliveryId(), messageId);
+        if (messageId != null) {
+            jdbc.update("""
+                    UPDATE household SET last_digest_date = ? WHERE id = ?
+                    AND (last_digest_date IS NULL OR last_digest_date < ?)
+                    """, date, household, date);
+        }
+    }
+
+    @Transactional
+    public Optional<String> night(Household household, LocalDateTime now) {
+        long id = household.getId();
+        var policy = settings.forHousehold(id);
+        if (!policy.nightEnabled() || !now.toLocalTime().truncatedTo(ChronoUnit.MINUTES).equals(policy.nightTime())) {
+            return Optional.empty();
+        }
+        lockHousehold(id);
+        return Optional.ofNullable(claim(id, NIGHT, now.toLocalDate().toString(), policy.quietAt(now.toLocalTime())));
+    }
+
+    private String claim(long household, String kind, String key, boolean skipped) {
+        if (hasDelivery(household, kind, key)) return null;
+        String delivery = record(household, kind, key, skipped);
+        return skipped ? null : delivery;
     }
 
     @Transactional
@@ -113,4 +167,9 @@ public class NotificationService {
     }
 
     public record CookReminder(String id, List<Member> cooks) {}
+    public record DueDeadline(long id, String title, long days) {}
+    public record DeadlineDelivery(String deliveryId, DueDeadline deadline) {}
+    public record MorningReminders(String morningId, List<DeadlineDelivery> deadlines) {
+        public boolean isEmpty() { return morningId == null && deadlines.isEmpty(); }
+    }
 }

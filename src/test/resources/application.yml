@@ -12,6 +12,8 @@ spring:
     show-sql: false
 
 bot:
+  notifications:
+    routine-cron: "-"
   presence:
     cleanup-cron: "-"
   token: 123456:fake_token

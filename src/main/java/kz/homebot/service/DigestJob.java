@@ -1,6 +1,7 @@
 package kz.homebot.service;
 
 import kz.homebot.config.AllowedChats;
+import kz.homebot.domain.Household;
 import kz.homebot.domain.Member;
 import kz.homebot.repository.HouseholdRepository;
 import org.slf4j.Logger;
@@ -98,39 +99,73 @@ public class DigestJob {
         }
     }
 
-    @Scheduled(fixedRate = 900000, initialDelay = 900000)
+    @Scheduled(cron = "${bot.notifications.routine-cron:0 * * * * *}", zone = "Asia/Almaty")
     public void sendDueDigests() {
-        LocalDateTime now = LocalDateTime.now(ALMATY);
+        sendDueDigests(LocalDateTime.now(ALMATY));
+    }
+
+    void sendDueDigests(LocalDateTime now) {
         for (var household : households.findAll()) {
-            if (!policy.shouldSend(now, household.getLastDigestDate())) {
-                continue;
-            }
+            long chat = household.getTelegramChatId();
+            if (!allowedChats.allows(chat)) continue;
             try {
-                var cooks = schedules.effectiveCooks(household, now.toLocalDate());
-                StringBuilder text = new StringBuilder(cooks.isEmpty()
-                        ? messages.getMessage("digest.morningNoCooking")
+                if (policy.isMorningTime(now)) {
+                    deliverMorning(household, now);
+                }
+                notifications.night(household, now).ifPresent(id -> {
+                    Integer messageId = null;
+                    try {
+                        messageId = sendText(chat, messages.getMessage("digest.night"));
+                    } finally {
+                        notifications.finish(id, messageId);
+                    }
+                });
+            } catch (RuntimeException failure) {
+                log.warn("Routine reminder failed for chat {}: {}", chat, failure.getClass().getSimpleName());
+            }
+        }
+    }
+
+    private void deliverMorning(Household household, LocalDateTime now) {
+        var date = now.toLocalDate();
+        var due = deadlines.upcoming(household, date).stream()
+                .map(deadline -> new NotificationService.DueDeadline(deadline.getId(), deadline.getTitle(),
+                        countdown.daysLeft(date, deadline.getDayOfMonth())))
+                .filter(deadline -> deadline.days() == 0 || deadline.days() == 1 || deadline.days() == 3)
+                .toList();
+        var reminders = notifications.morning(household, now, due);
+        if (reminders.isEmpty()) return;
+        Integer messageId = null;
+        try {
+            var lines = new ArrayList<String>();
+            if (reminders.morningId() != null) {
+                var cooks = schedules.effectiveCooks(household, date);
+                lines.add(cooks.isEmpty() ? messages.getMessage("digest.morningNoCooking")
                         : messages.getMessage("digest.morning", cooks.stream()
                                 .map(m -> m.getTelegramUsername() == null || m.getTelegramUsername().isBlank()
                                         ? m.getDisplayName() : "@" + m.getTelegramUsername())
                                 .collect(Collectors.joining(", "))));
-                for (var deadline : deadlines.upcoming(household, now.toLocalDate())) {
-                    long days = countdown.daysLeft(now.toLocalDate(), deadline.getDayOfMonth());
-                    if (days == 0 || days == 1 || days == 3) {
-                        String remaining = days == 0 ? messages.getMessage("deadline.today")
-                                : days == 1 ? messages.getMessage("deadline.tomorrow")
-                                : messages.getMessage("deadline.days", days);
-                        text.append("\n").append(messages.getMessage("deadline.reminder", deadline.getTitle(), remaining));
-                    }
-                }
-                client.execute(SendMessage.builder().chatId(household.getTelegramChatId())
-                        .text(text.toString()).build());
-                household.setLastDigestDate(now.toLocalDate());
-                households.save(household);
-            } catch (TelegramApiException e) {
-                log.warn("Digest delivery failed for chat {}: {}", household.getTelegramChatId(), e.getClass().getSimpleName());
-            } catch (Exception e) {
-                log.warn("Digest failed for chat {}: {}", household.getTelegramChatId(), e.getClass().getSimpleName());
             }
+            for (var delivery : reminders.deadlines()) {
+                var deadline = delivery.deadline();
+                String remaining = deadline.days() == 0 ? messages.getMessage("deadline.today")
+                        : deadline.days() == 1 ? messages.getMessage("deadline.tomorrow")
+                        : messages.getMessage("deadline.days", deadline.days());
+                lines.add(messages.getMessage("deadline.reminder", deadline.title(), remaining));
+            }
+            messageId = sendText(household.getTelegramChatId(), String.join("\n", lines));
+        } finally {
+            notifications.finishMorning(household.getId(), date, reminders, messageId);
+        }
+    }
+
+    private Integer sendText(long chat, String text) {
+        try {
+            var sent = client.execute(SendMessage.builder().chatId(chat).text(text).build());
+            return sent == null ? null : sent.getMessageId();
+        } catch (TelegramApiException failure) {
+            log.warn("Routine reminder delivery failed for chat {}: {}", chat, failure.getClass().getSimpleName());
+            return null;
         }
     }
 }

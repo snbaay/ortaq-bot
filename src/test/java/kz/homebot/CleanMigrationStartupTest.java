@@ -11,6 +11,8 @@ import kz.homebot.bot.interaction.InteractionReplyRouter;
 import kz.homebot.bot.menu.MenuViews;
 import kz.homebot.domain.Member;
 import kz.homebot.service.DigestJob;
+import kz.homebot.service.HouseholdSettingsService;
+import kz.homebot.service.NotificationService;
 import kz.homebot.service.CookingScheduleService;
 import kz.homebot.service.CookingEventService;
 import kz.homebot.service.MemberRegistrationService;
@@ -35,6 +37,8 @@ import org.telegram.telegrambots.meta.api.objects.replykeyboard.InlineKeyboardMa
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.time.ZoneId;
 import java.util.Locale;
 import java.util.ArrayList;
@@ -70,6 +74,48 @@ class CleanMigrationStartupTest {
     @Autowired CookingEventService cookingEvents;
     @Autowired CallbackRouter callbacks;
     @Autowired InteractionReplyRouter promptReplies;
+    @Autowired HouseholdSettingsService routineSettings;
+    @Autowired NotificationService routineNotifications;
+
+    @Test
+    void routineClaimsSurviveRestartAndRespectLegacyCutoverAndQuietHours() {
+        var ali = registration.registerMember(-960L, "Home", 960L, "Ali", null);
+        var household = ali.getHousehold();
+        var now = LocalDateTime.of(2026, 12, 12, 9, 0);
+        var due = List.of(new NotificationService.DueDeadline(1, "Today", 0),
+                new NotificationService.DueDeadline(2, "Tomorrow", 1),
+                new NotificationService.DueDeadline(3, "In three days", 3));
+        var first = routineNotifications.morning(household, now, due);
+        assertThat(first.morningId()).isNotNull();
+        assertThat(first.deadlines()).extracting(NotificationService.DeadlineDelivery::deadline)
+                .containsExactlyElementsOf(due);
+        routineNotifications.finishMorning(household.getId(), now.toLocalDate(), first, 77);
+        var settings = routineSettings.forHousehold(household.getId());
+        var restarted = new NotificationService(jdbc, routineSettings, schedules);
+        assertThat(restarted.morning(household, now, due).isEmpty()).isTrue();
+        assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM notification_delivery WHERE household_id = ?
+                AND state = 'SENT' AND telegram_message_id = 77
+                """, Integer.class, household.getId())).isEqualTo(4);
+
+        var legacy = registration.registerMember(-961L, "Legacy", 961L, "Dana", null).getHousehold();
+        jdbc.update("UPDATE household SET last_digest_date = ? WHERE id = ?", now.toLocalDate(), legacy.getId());
+        assertThat(routineNotifications.morning(legacy, now, due).isEmpty()).isTrue();
+        assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM notification_delivery WHERE household_id = ? AND state = 'SKIPPED'
+                """, Integer.class, legacy.getId())).isEqualTo(4);
+
+        var night = now.toLocalDate().atTime(23, 15);
+        assertThat(routineNotifications.night(household, night)).isEmpty();
+        assertThat(routineSettings.changeSwitch(ali, settings.version(), HouseholdSettingsService.Switch.NIGHT, true)).isTrue();
+        assertThat(routineNotifications.night(household, night)).isEmpty();
+        int version = routineSettings.forHousehold(household.getId()).version();
+        assertThat(routineSettings.changeQuietHours(ali, version, LocalTime.MIDNIGHT, LocalTime.of(7, 0))).isTrue();
+        assertThat(restarted.night(household, night)).isEmpty();
+        var nextNight = restarted.night(household, night.plusDays(1)).orElseThrow();
+        routineNotifications.finish(nextNight, 78);
+        assertThat(restarted.night(household, night.plusDays(1))).isEmpty();
+    }
 
     @Test
     void racingConfirmationsReturnOneReceiptAndOneExactLedgerExpense() throws Exception {

@@ -1,43 +1,38 @@
-# Deploy Ortaq on Neon and Render
+# Deploy Ortaq 2.0 on Neon and Render
 
-Checked against provider documentation on 29 October 2026. Accounts and bot credentials must be created by the owner.
+The owner approves the release commit, database migration, and production cutover. Use the existing `ortaq-bot` service and Neon database. Rehearse first on an isolated sanitized PostgreSQL copy and with a separate development bot. [Release checklist](ORTAQ_V2_RELEASE.md#release-readiness-checklist)
 
-## 1. Create the PostgreSQL database
+## Check the deployment trigger first
 
-1. Sign in to [Neon](https://console.neon.tech/) and create a Free project in a region near Render.
-2. Open the project dashboard and copy the host, database name, username, and password from **Connect**. Keep the password private.
-3. Build the JDBC URL from those values: `jdbc:postgresql://HOST/DB?sslmode=require`. Put the username and password in separate environment variables. Neon requires TLS; see its [connection guidance](https://neon.com/blog/oops-proof-your-vibe-code-with-neon-because-mistakes-happen).
+The repository's [`render.yaml`](../render.yaml) describes one Docker web service on `dev` with `/health` as its health check. Its `autoDeployTrigger: commit` setting can deploy a push to the linked branch. Check the live service's **Settings → Auto-Deploy** and have the owner approve its release setting before publishing commits to that branch. For a controlled release, set auto-deploy to **Off** and keep any synchronized Blueprint consistent with that setting. [Render auto-deploy settings](https://render.com/docs/deploys#configuring-auto-deploys) · [Blueprint trigger reference](https://render.com/docs/blueprint-spec#autodeploytrigger)
 
-As of October 2026, [Neon says](https://neon.com/blog/neon-free-plan-1-gb-per-project) its Free plan has 100 projects, 1 GB storage per project, and 100 CU-hours of compute per project per month. Check the current plan before relying on those limits.
+## Configure the existing service
 
-## 2. Create the Render service
+Set these values in the service's private environment. The Docker image starts with the `prod` profile and reads Render's `PORT`. The application stores durable data in PostgreSQL.
 
-1. In the [Render dashboard](https://dashboard.render.com/), choose **New → Blueprint** and connect the GitHub repo `snbaay/ortaq-bot` on the `dev` branch. The root [`render.yaml`](../render.yaml) defines exactly one Free Docker web service, its `dev` branch, and `/health` as the health check. Check whether a service named `ortaq-bot` already exists before creating a second one. See [Render's Blueprint reference](https://render.com/docs/blueprint-spec).
-2. During the initial Blueprint setup, Render prompts for the five variables marked `sync: false`. Enter your own values:
+| Variable | Value |
+| --- | --- |
+| `BOT_TOKEN` | Token for the production bot |
+| `BOT_USERNAME` | Production bot username without `@` |
+| `SPRING_DATASOURCE_URL` | `jdbc:postgresql://HOST/DB?sslmode=require` |
+| `SPRING_DATASOURCE_USERNAME` | Neon database user |
+| `SPRING_DATASOURCE_PASSWORD` | Neon database password |
+| `ALLOWED_CHAT_IDS` | Optional comma-separated list of allowed chats |
 
-   | Name | Value |
-   | --- | --- |
-   | `BOT_TOKEN` | Production bot token from BotFather |
-   | `BOT_USERNAME` | Production bot username, without `@` |
-   | `SPRING_DATASOURCE_URL` | `jdbc:postgresql://HOST/DB?sslmode=require` |
-   | `SPRING_DATASOURCE_USERNAME` | Neon database username |
-   | `SPRING_DATASOURCE_PASSWORD` | Neon database password |
-   Render provides `PORT` (default `10000`), which the app reads automatically. Add `ALLOWED_CHAT_IDS` in the service environment later if you want to limit allowed Telegram groups. If a Blueprint already exists, add any newly required secret in the service environment; Render only prompts for `sync: false` variables on initial creation.
+Get the PostgreSQL connection settings from the existing Neon project and use TLS. Keep tokens and passwords in the service environment. Optional Ақтөс IDs must belong to the bot that sends them. [Neon connection security](https://neon.com/docs/connect/connect-securely) · [Ақтөс configuration](AKTOS_SPEC.md#bot-configuration)
 
-3. Deploy. Open `https://<service>.onrender.com/health` and expect `OK`. Check the Render logs for successful startup, then add the bot to a Telegram group and try `/start`, `/komek`, `/shygyn 630 су`, and `/kezek_qoyu дүйсенбі @username` followed by `/kezek`.
+## Rehearse the migration and cutover
 
-Expenses require `/shygyn`; ordinary group messages such as `630 су` are never recorded as expenses. Each roommate must send a message before they are included in a split.
+1. Identify the candidate commit and confirm its CI run. Record an encrypted backup and verify a restore into a separate database. Compare legacy row IDs, counts, active expense and share totals, and member balances against the same snapshot.
+2. Rehearse Flyway V1–V17 and Hibernate validation on the sanitized PostgreSQL copy. Then start the prior application artifact against the expanded staging schema to rehearse rollback. Record both outcomes in the release guide.
+3. After the owner approves the production cutover, stop the previous polling process before starting the candidate with the same bot token. Render's normal deployment can overlap instances. Use the stop/start sequence verified in rehearsal. [Render deployment lifecycle](https://render.com/docs/deploys#zero-downtime-deploys)
+4. Apply the owner-approved additive schema migration before the new production application starts. The `prod` profile uses Hibernate `ddl-auto=validate` with Flyway disabled at startup.
+5. Deploy the approved commit to the existing Render service using **Manual Deploy → Deploy a specific commit**. Check `/health`, successful schema validation, and one polling process. [Render manual deploys](https://render.com/docs/deploys#manual-deploys)
 
-## 3. Keep the free service awake
+## Verify and monitor
 
-[Render Free web services](https://render.com/docs/free) spin down after 15 minutes without **incoming** HTTP or WebSocket traffic. Telegram long polling makes outgoing requests, so it does not prevent spin-down. A sleeping bot cannot process Telegram updates or run its morning digest until woken.
+- Confirm HTTP 200 from `/health` and verify Telegram replies separately in the authorized test group. Check the menu, explicit expense entry, purchase confirmation, repayment acceptance, and cooking rota. Tag commands as `/start@YourBotUsername` if needed. These explicit commands and bot-prompt replies work with Telegram privacy mode enabled. Ordinary messages such as `630 су` do not add expenses. [Telegram group delivery rules](https://core.telegram.org/bots/faq#what-messages-will-my-bot-get)
+- Compare post-migration record counts and ledger totals with the cutover snapshot before allowing new household writes. Watch startup errors, Telegram 409 responses, callback errors, and reminder deliveries through a full reminder cycle. Check the active Render plan's availability policy when scheduling that window. [Render health checks](https://render.com/docs/health-checks) · [Render free service limits](https://render.com/docs/free)
+- If verification fails, stop the candidate poller and use the prior artifact tested in rehearsal. Preserve the additive schema and ledger. Follow the [rollback and reconciliation procedure](ORTAQ_V2_RELEASE.md#rollback-and-reconciliation) if data comparison fails.
 
-After the service has a real URL, create one **HTTP(S)** monitor in [UptimeRobot](https://uptimerobot.com/) for `https://<service>.onrender.com/health`. Set the interval to **5 minutes** (10 minutes also stays below Render's 15-minute idle timeout), then verify HTTP 200 in the monitor and a request in the Render logs. UptimeRobot's [Free plan](https://help.uptimerobot.com/en/articles/11604710-who-should-use-uptimerobot-s-free-plan) includes 50 monitors with 5-minute checks. Alternatively, create a [cron-job.org](https://cron-job.org/en/) job with the same URL and a 5- or 10-minute interval; its free service supports requests as often as once a minute. Monitoring checks can fail or be delayed, so this is not an uptime guarantee.
-
-Do not monitor `/robots.txt`: [Render answers that path itself while the service sleeps](https://render.com/docs/free), so it does not wake the bot. The `dev` branch selects the code to deploy; it does not keep Render awake. [Vercel Hobby Cron](https://vercel.com/docs/cron-jobs/usage-and-pricing) runs at most once per day, so it cannot supply the 5- or 10-minute pings. This repository contains a persistent Java Telegram long-polling bot, so the bot runs on Render; there is no separate frontend to deploy on Vercel.
-
-Render currently offers 750 Free instance hours **per workspace** per calendar month and may restart or suspend Free services under its [usage rules](https://render.com/docs/free). One continuously awake service consumes 720 hours in a 30-day month or 744 hours in a 31-day month, leaving 30 or 6 hours respectively; a second continuous Free service would exceed the allowance. Check actual usage in the Render dashboard. The container filesystem is ephemeral; the bot stores durable data in Neon.
-
-## 4. Use a different bot locally
-
-Create a **second** bot in BotFather for local development and use its token in your own terminal. Never run local and deployed instances with the same token: two long polling clients for one bot can trigger Telegram error 409. Keep credentials out of Git and never paste tokens into issues or logs.
+For local Telegram testing, use the [independent dev bot and H2 setup](ORTAQ_V2_RELEASE.md#separate-development-bot-and-h2-smoke-check-human-only).

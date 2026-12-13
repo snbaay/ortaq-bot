@@ -2,6 +2,10 @@ package kz.homebot;
 
 import kz.homebot.config.LegacySchemaMigrationStrategy;
 import org.flywaydb.core.Flyway;
+import org.flywaydb.core.api.MigrationInfo;
+import org.flywaydb.core.api.MigrationVersion;
+import org.hibernate.boot.model.naming.CamelCaseToUnderscoresNamingStrategy;
+import org.hibernate.cfg.AvailableSettings;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -13,22 +17,32 @@ import javax.sql.DataSource;
 import java.math.BigDecimal;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Human opt-in only: this test must never run as part of the normal local suite. */
 class StagingMigrationRehearsalTest {
     private static final List<String> LEGACY_TABLES = List.of(
             "household", "member", "expense", "expense_share", "cooking_schedule",
             "cooking_swap", "shopping_item", "note", "chore_log", "payment_deadline");
 
     @Test
+    void rehearsalConfigurationRunsAllMigrations() {
+        var dataSource = new DriverManagerDataSource(
+                "jdbc:h2:mem:rehearsal_" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1", "sa", "");
+        migrateToLatest(rehearsalFlyway(dataSource));
+    }
+
+    /** Opt-in only: never connects to staging as part of the normal local suite. */
+    @Test
     @EnabledIfEnvironmentVariable(named = "ORTAQ_STAGING_MIGRATION_APPROVED", matches = "YES")
-    void baselineOnlyTheSanitizedDisposablePostgresCopy() throws SQLException {
+    void migrateOnlyTheSanitizedDisposablePostgresCopy() throws SQLException {
         String url = required("ORTAQ_STAGING_JDBC_URL");
         if (!url.startsWith("jdbc:postgresql://") || !url.contains("sslmode=require")) {
             throw new IllegalStateException("Staging JDBC URL must be PostgreSQL with sslmode=require");
@@ -45,17 +59,31 @@ class StagingMigrationRehearsalTest {
                 "Refusing an unsanitized staging copy");
 
         Snapshot before = snapshot(jdbc);
-        Flyway flyway = Flyway.configure().dataSource(dataSource)
-                .locations("classpath:db/migration").baselineVersion("1")
-                .target("1").cleanDisabled(true).load();
-        new LegacySchemaMigrationStrategy().migrate(flyway);
+        Flyway flyway = rehearsalFlyway(dataSource);
+        migrateToLatest(flyway);
         validateJpaMappings(dataSource);
         Snapshot after = snapshot(jdbc);
         assertTrue(before.equals(after), "Migration altered a legacy row, ID, amount, share or balance");
-        new LegacySchemaMigrationStrategy().migrate(flyway);
+        migrateToLatest(flyway);
         assertTrue(after.equals(snapshot(jdbc)), "Repeated migration changed legacy data");
         assertEquals(1, jdbc.queryForObject(
                 "SELECT count(*) FROM flyway_schema_history WHERE version = '1' AND success = TRUE", Integer.class));
+    }
+
+    private static Flyway rehearsalFlyway(DataSource dataSource) {
+        return Flyway.configure().dataSource(dataSource)
+                .locations("classpath:db/migration").baselineVersion("1").cleanDisabled(true).load();
+    }
+
+    private static void migrateToLatest(Flyway flyway) {
+        new LegacySchemaMigrationStrategy().migrate(flyway);
+        var migrationInfo = flyway.info();
+        MigrationVersion latest = Arrays.stream(migrationInfo.all())
+                .map(MigrationInfo::getVersion)
+                .filter(Objects::nonNull)
+                .max(MigrationVersion::compareTo)
+                .orElseThrow();
+        assertEquals(latest, migrationInfo.current().getVersion(), "Rehearsal must migrate to the latest version");
     }
 
     private static Snapshot snapshot(JdbcTemplate jdbc) {
@@ -98,7 +126,9 @@ class StagingMigrationRehearsalTest {
         HibernateJpaVendorAdapter adapter = new HibernateJpaVendorAdapter();
         adapter.setDatabasePlatform("org.hibernate.dialect.PostgreSQLDialect");
         factory.setJpaVendorAdapter(adapter);
-        factory.setJpaPropertyMap(Map.of("hibernate.hbm2ddl.auto", "validate"));
+        factory.setJpaPropertyMap(Map.of(
+                AvailableSettings.HBM2DDL_AUTO, "validate",
+                AvailableSettings.PHYSICAL_NAMING_STRATEGY, CamelCaseToUnderscoresNamingStrategy.class));
         try {
             factory.afterPropertiesSet();
         } finally {

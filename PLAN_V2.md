@@ -78,13 +78,17 @@ V2-08-02 (2026-12-12): A message without an original ID reached the callback han
 
 V2-08-03 and V2-08-04 remain open. Manual Telegram rows remain pending. The sticker pack must be uploaded and verified with dev-bot file IDs. The current PostgreSQL staging rehearsal and production cutover review remain pending.
 
+2026-12-13: The owner reported that the manual checks were working and asked to move on from the step-by-step run. The matrix keeps the specific Telegram results that were confirmed. Local V2-08-04 preparation updated the README, deployment guide, and cutover checklist. The local Maven run passed 182 tests with one opt-in PostgreSQL rehearsal skipped. The release gates remain open.
+
+2026-12-14: Fixed the rehearsal's V1 migration cap and added a regression check. A local PostgreSQL 18.7 run on a restored synthetic V1 dump reached V17, validated the Hibernate mappings, preserved the ledger and balances, and confirmed a second migration was a no-op. A second restore from the pre-migration dump preserved the synthetic counts and totals. The isolated Neon rehearsal and prior artifact startup still need verification.
+
 ## Blockers
 
 | Task | Evidence | Owner / next action |
 | --- | --- | --- |
 | V2-07-03 | The local exports and optional sender passed automated checks. Pack upload, bot-specific IDs and a live dev send are pending. | Owner reviews the contact sheet and uploads with @Stickers, configures the separate dev bot and records the send result. |
-| V2-08-03 | The full development Telegram matrix remains pending. | Owner uses the separate dev bot and test groups and records the sanitized results in the test matrix. |
-| V2-08-04 | Release preparation depends on V2-08-03, the current staging rehearsal and cutover review. | Owner approves the staged rehearsal and later approves any production cutover separately. |
+| V2-08-03 | The owner reported the dev bot was working. The matrix has specific results for part of the run and remaining case evidence is pending. | Use the recorded results to assess the candidate and capture missing required Telegram evidence before release. |
+| V2-08-04 | Local documentation is prepared. Release acceptance still depends on V2-08-03, the current staging rehearsal, CI on the candidate, and cutover review. | Confirm the Render deployment trigger, rehearse and record rollback on sanitized PostgreSQL, and obtain separate owner approval for production cutover. |
 
 ## Task notation
 

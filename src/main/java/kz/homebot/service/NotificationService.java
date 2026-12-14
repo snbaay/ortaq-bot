@@ -8,7 +8,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
-import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -24,7 +23,6 @@ public class NotificationService {
     private static final String DEADLINE = "DEADLINE";
     private static final String NIGHT = "NIGHT";
     private static final String STICKER = "STICKER";
-    private static final Duration STICKER_COOLDOWN = Duration.ofMinutes(30);
     private final JdbcTemplate jdbc;
     private final HouseholdSettingsService settings;
     private final CookingScheduleService schedules;
@@ -125,10 +123,7 @@ public class NotificationService {
                 || hasDelivery(household, STICKER, key)) {
             return Optional.empty();
         }
-        boolean cooldown = jdbc.queryForObject("""
-                SELECT count(*) FROM notification_delivery WHERE household_id = ? AND kind = ? AND created_at > ?
-                """, Integer.class, household, STICKER, UtcTimestamp.from(now.minus(STICKER_COOLDOWN))) > 0;
-        return cooldown ? Optional.empty() : Optional.of(record(household, STICKER, key, false, now));
+        return Optional.of(record(household, STICKER, key, false, now));
     }
 
     @Transactional

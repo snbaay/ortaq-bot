@@ -84,17 +84,18 @@ class CleanMigrationStartupTest {
     @Autowired NotificationService routineNotifications;
 
     @Test
-    void stickerClaimsAreHouseholdScopedRateLimitedAndDurable() {
+    void distinctStickerEventsCanSendBackToBackWhileReplaysAreSuppressed() {
         var host = registration.registerMember(-964L, "Home", 964L, "Host", null);
         long household = host.getHousehold().getId();
         var afternoon = Instant.parse("2026-12-12T08:00:00Z");
-        assertThat(routineNotifications.claimSticker(household, -965L, "call:1", afternoon)).isEmpty();
-        var delivery = routineNotifications.claimSticker(household, -964L, "call:1", afternoon).orElseThrow();
-        routineNotifications.finish(delivery, 94);
+        assertThat(routineNotifications.claimSticker(household, -965L, "greeting", afternoon)).isEmpty();
+        var greeting = routineNotifications.claimSticker(household, -964L, "greeting", afternoon).orElseThrow();
+        routineNotifications.finish(greeting, 94);
+        var tea = routineNotifications.claimSticker(household, -964L, "call:2", afternoon.plusSeconds(1)).orElseThrow();
+        routineNotifications.finish(tea, 95);
         var restarted = new NotificationService(jdbc, routineSettings, schedules);
-        assertThat(restarted.claimSticker(household, -964L, "call:2", afternoon.plusSeconds(60))).isEmpty();
-        assertThat(restarted.claimSticker(household, -964L, "call:1", afternoon.plusSeconds(1800))).isEmpty();
-        assertThat(restarted.claimSticker(household, -964L, "call:2", afternoon.plusSeconds(1800))).isPresent();
+        assertThat(restarted.claimSticker(household, -964L, "greeting", afternoon.plusSeconds(2))).isEmpty();
+        assertThat(restarted.claimSticker(household, -964L, "call:2", afternoon.plusSeconds(2))).isEmpty();
         assertThat(restarted.claimSticker(household, -964L, "call:3", afternoon.plusSeconds(10 * 3600))).isEmpty();
     }
 
